@@ -293,7 +293,8 @@ public sealed class BrookAgent : IAsyncDisposable
             workspace.Root,
             () => brookRef!._router.Resolve(ModelRouter.RoleSubAgent, brookRef!._chatClient),
             mediaTools,
-            restore: t => brookRef!.PluginManager?.RestoreDisplayText(t) ?? t);   // 子 Agent 结论文本回主回合前还原
+            restore: t => brookRef!.PluginManager?.RestoreDisplayText(t) ?? t,   // 子 Agent 结论文本回主回合前还原
+            onEvent: e => brookRef?.RaiseWorkerActivity(e));   // 子 Agent 过程事件进执行面板（署名 delegate）
 
         var fileTools = new FileTools(workspace, config.Agent.MaxToolOutputChars,
             onWrite: path => artifactCollector.OnFileWritten(path));
@@ -321,20 +322,31 @@ public sealed class BrookAgent : IAsyncDisposable
             if (brookRef is not null) brookRef._todoTouchedThisTurn = true;
         });   // 模型可见的任务清单（长任务计划/进度自查）
 
-        // 项目团队：主 Agent 具备派生/指挥工作 Agent 的能力
+        // 项目团队：主 Agent 具备派生/指挥工作 Agent 的能力（后台并行执行 + 绝对控制，doc/Team/01）
         var teamTools = new Team.TeamTools(
             workspace.Root,
             config,
             interaction,
-            (projectRoot, workerName, role, workerInstructions, caps) => AgentFactory.CreateWorkerAgent(
-                config, chatClient, projectRoot, workerName, role, workerInstructions,
-                mcpConnections, caps),
-            notify: msg => log($"🧵 {msg}"));
+            (projectRoot, workerName, role, workerInstructions, caps) =>
+            {
+                // worker 客户端按 RoleSubAgent 轻量模型路由（与 delegate 同款接线，降本提速）
+                var (_, workerClient) = brookRef!._router.Resolve(ModelRouter.RoleSubAgent, brookRef!._chatClient);
+                return AgentFactory.CreateWorkerAgent(
+                    config, workerClient, projectRoot, workerName, role, workerInstructions,
+                    interaction, mcpConnections, mediaTools, caps);
+            },
+            notify: msg => log($"🧵 {msg}"),
+            steering: msg => brookRef!.EnqueueSteering(new ChatMessage(ChatRole.User, [new TextContent(msg)])),
+            hasPendingSteering: () => brookRef is not null && !brookRef._steeringQueue.IsEmpty,
+            workerEvent: e => brookRef?.RaiseWorkerActivity(e),
+            restore: t => brookRef!.PluginManager?.RestoreDisplayText(t) ?? t,
+            summarize: (text, ct) => brookRef!.SummarizeWorkerTextAsync(text, ct));
 
         var teamInstructions = """
 
-            # 项目团队协作（自我派生）
-            接到复杂目标时：先分解为若干角色化子任务 → 用 ask_user 向用户展示派生方案并征得同意 → start_project 开启项目 → spawn_worker 逐个派生（每个会向用户弹审批确认）→ assign_task 分派并收集成果 → 必要时 send_to_worker / broadcast 实时沟通（成员间也可通过各自消息工具协作）→ 全部完成后汇总向用户交付。
+            # 项目团队协作（自我派生 + 后台并行）
+            接到复杂目标时：先分解为若干角色化子任务 → 用 ask_user 向用户展示派生方案并征得同意 → start_project 开启项目 → spawn_worker 逐个派生（授予 shell/MCP 会向用户弹审批）→ assign_task 逐个分派（立即返回任务号、后台并行执行，可连续派发）→ wait_workers 等待完成 → list_tasks / project_report / read_shared 收集成果 → 必要时 pause_worker / resume_worker / stop_worker 控制子代理 → 全部完成后 close_project 收尾并向用户交付。
+            子代理拥有与你相同的工具能力（文件/记忆/清单/技能/ask_user/多媒体），其敏感操作与提问会自动升级给你（经用户批准/回答）；子代理执行过程会显示在执行面板中（以子代理名区分）。
             工作产出统一放项目目录：workers/<名字>/（各自独立）与 shared/（共享）。
             """;
 
@@ -374,6 +386,14 @@ public sealed class BrookAgent : IAsyncDisposable
             AIFunctionFactory.Create(teamTools.broadcast_to_workers),
             AIFunctionFactory.Create(teamTools.list_workers),
             AIFunctionFactory.Create(teamTools.read_shared),
+            // 团队控制与聚合（后台执行模型：等待/进度/暂停/恢复/停止/收尾/汇总，doc/Team/01）
+            AIFunctionFactory.Create(teamTools.wait_workers),
+            AIFunctionFactory.Create(teamTools.list_tasks),
+            AIFunctionFactory.Create(teamTools.pause_worker),
+            AIFunctionFactory.Create(teamTools.resume_worker),
+            AIFunctionFactory.Create(teamTools.stop_worker),
+            AIFunctionFactory.Create(teamTools.close_project),
+            AIFunctionFactory.Create(teamTools.project_report),
             // MCP 配置管理
             AIFunctionFactory.Create(mcpTools.mcp_add_server),
             AIFunctionFactory.Create(mcpTools.mcp_list_servers),
@@ -470,6 +490,7 @@ public sealed class BrookAgent : IAsyncDisposable
         brook._sessions = sessions;
         brook._skillStore = skillStore;
         brook._todoTools = todoTools;   // 回合收尾门卫：检查未完成项
+        brook._teamTools = teamTools;   // 后台子代理忙闲查询/退出停worker
         brook._sessionId = current.Id;
         brook._persistence = persistence;   // S7：versioned 工作区分流钩子（null=legacy）
         brook._sessionFile = sessions.SessionFile(current.Id);
@@ -611,6 +632,25 @@ public sealed class BrookAgent : IAsyncDisposable
             _session = await _agent.CreateSessionAsync();
         }
     }
+
+    /// <summary>
+    /// 子代理活动事件（WorkerToolStarted/WorkerToolCompleted/WorkerStateChanged，doc/Team/01 §8）：
+    /// worker 在后台线程执行，事件可能发生在回合进行中或回合之间；
+    /// 宿主订阅后自行 marshal 到 UI 线程渲染（执行面板按子代理署名区分展示）。
+    /// </summary>
+    public event Action<BrookEvent>? WorkerActivity;
+
+    /// <summary>子代理活动事件入口（TeamTools / delegate 过程事件回调接线）。</summary>
+    public void RaiseWorkerActivity(BrookEvent e) => WorkerActivity?.Invoke(e);
+
+    /// <summary>项目团队工具（CreateAsync 回填；宿主经此查询后台子代理忙闲）。</summary>
+    private Team.TeamTools? _teamTools;
+
+    /// <summary>后台子代理是否有在途/排队任务（宿主退出忙判定，doc/Team/01 §9）。</summary>
+    public bool HasActiveWorkers => _teamTools?.HasActiveTasks ?? false;
+
+    /// <summary>进程退出：停止全部后台 worker 并落盘会话。</summary>
+    public Task StopAllWorkersAsync() => _teamTools?.StopAllWorkersAsync() ?? Task.CompletedTask;
 
     /// <summary>回合内插队消息队列：下一轮模型调用时并入会话，Agent 自行判断与当前任务的关联。</summary>
     private readonly ConcurrentQueue<ChatMessage> _steeringQueue = new();
@@ -2272,6 +2312,38 @@ public sealed class BrookAgent : IAsyncDisposable
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return false;   // 摘要失败不影响裁剪结果
+        }
+    }
+
+    /// <summary>
+    /// worker 会话压缩摘要（doc/Team/01 §7.5）：轻量模型、60s 超时，返回浓缩文本；
+    /// 失败返回 null，由 WorkerSessionCompactor 跳过压缩。
+    /// </summary>
+    public async Task<string?> SummarizeWorkerTextAsync(string text, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+        try
+        {
+            var (_, client) = _router.Resolve(ModelRouter.RoleSummarize, _chatClient);
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(60));
+            var response = await client.GetResponseAsync(
+            [
+                new ChatMessage(ChatRole.System,
+                    "你是工作记录摘要器。把子代理的工作记录浓缩为要点摘要，供其延续后续任务。" +
+                    "必须保留：任务目标、关键事实与结论、产出文件位置、未完成/待办事项。" +
+                    "直接输出摘要正文，不超过 400 字，不要评论。"),
+                new ChatMessage(ChatRole.User, text),
+            ], cancellationToken: cts.Token);
+            var result = response.Text ?? "";
+            return string.IsNullOrWhiteSpace(result) ? null : result.Trim();
+        }
+        catch
+        {
+            return null;   // 摘要失败不影响 worker 主流程
         }
     }
 

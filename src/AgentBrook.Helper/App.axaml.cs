@@ -18,8 +18,8 @@ public partial class App : Application
     public static A2AExtensionHost A2A { get; private set; } = null!;
     private static A2ASessionWindow? _a2aWindow;
 
-    /// <summary>是否正在处理请求（本地回合或 A2A 远程消息）：系统退出请求据此决定放行或阻止。</summary>
-    public static bool IsProcessing => Controller.Busy || A2A.Controller.IsRemoteBusy;
+    /// <summary>是否正在处理请求（本地回合、A2A 远程消息或后台子代理任务）：系统退出请求据此决定放行或阻止。</summary>
+    public static bool IsProcessing => Controller.Busy || A2A.Controller.IsRemoteBusy || Controller.WorkerBusy;
 
     /// <summary>空闲时收到系统退出请求即置位；气泡/对话窗 OnClosing 据此放行真正关闭。</summary>
     public static bool IsQuitting { get; private set; }

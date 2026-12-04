@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text.Json;
 using AgentBrook.Agent.Configuration;
 using AgentBrook.Agent.Infrastructure;
 using Microsoft.Agents.AI;
@@ -18,18 +19,21 @@ public sealed class SubAgentTools
     private readonly Func<(string Model, IChatClient Client)> _resolveClient;
     private readonly MediaGenerateTools? _mediaTools;
     private readonly Func<string, string>? _restore;
+    private readonly Action<BrookEvent>? _onEvent;   // 子代理过程事件（宿主执行面板展示，Worker="delegate"）
     private int _running;
 
     private const int MaxResultChars = 8_000;
     private static readonly TimeSpan DelegateTimeout = TimeSpan.FromMinutes(8);
 
     public SubAgentTools(string workspaceRoot, Func<(string Model, IChatClient Client)> resolveClient,
-        MediaGenerateTools? mediaTools = null, Func<string, string>? restore = null)
+        MediaGenerateTools? mediaTools = null, Func<string, string>? restore = null,
+        Action<BrookEvent>? onEvent = null)
     {
         _workspaceRoot = workspaceRoot;
         _resolveClient = resolveClient;
         _mediaTools = mediaTools;
         _restore = restore;
+        _onEvent = onEvent;
     }
 
     [Description("把一个复杂子任务委派给子Agent独立完成（文献调研、多文件梳理、长报告撰写、批量整理等）。" +
@@ -68,8 +72,40 @@ public sealed class SubAgentTools
                 完成后输出精炼的最终结论（不要复述过程）：核心结果、关键数据/文件位置、未尽事项。控制在 {MaxResultChars / 2} 字符以内。
                 """;
 
-            var response = await agent.RunAsync(prompt, cancellationToken: timeoutCts.Token);
-            var answer = response.Text ?? "";
+            // 流式执行：内部工具调用以 WorkerToolStarted/Completed 事件外发（执行面板可见，署名 "delegate"）
+            var session = await agent.CreateSessionAsync(timeoutCts.Token);
+            var answer = "";
+            var callNames = new Dictionary<string, string>();
+            await foreach (var update in agent.RunStreamingAsync(
+                               [new ChatMessage(ChatRole.User, prompt)], session,
+                               new ChatClientAgentRunOptions(new ChatOptions()), timeoutCts.Token)
+                           .WithCancellation(timeoutCts.Token))
+            {
+                foreach (var content in update.Contents)
+                {
+                    if (content is FunctionCallContent call)
+                    {
+                        callNames[call.CallId] = call.Name;
+                        var argsJson = call.Arguments is { Count: > 0 } a
+                            ? JsonSerializer.Serialize(a)
+                            : null;
+                        _onEvent?.Invoke(new BrookEvent.WorkerToolStarted("delegate", call.Name, argsJson));
+                    }
+                    else if (content is FunctionResultContent result)
+                    {
+                        var name = callNames.GetValueOrDefault(result.CallId, result.CallId);
+                        var preview = result.Exception is not null
+                            ? "错误：" + result.Exception.Message
+                            : TruncatePreview(result.Result?.ToString());
+                        _onEvent?.Invoke(new BrookEvent.WorkerToolCompleted("delegate", name, preview));
+                    }
+                }
+                if (!string.IsNullOrEmpty(update.Text))
+                {
+                    answer += update.Text;
+                }
+            }
+
             answer = _restore?.Invoke(answer) ?? answer;   // 脱敏标记还原（子 Agent 输出直接进主回合历史与展示预览）
             if (answer.Length > MaxResultChars)
             {
@@ -93,6 +129,12 @@ public sealed class SubAgentTools
         {
             Interlocked.Exchange(ref _running, 0);
         }
+    }
+
+    private static string TruncatePreview(string? s, int max = 200)
+    {
+        var t = s ?? "";
+        return t.Length <= max ? t : t[..max] + "…";
     }
 
     /// <summary>轻量委派 Agent：极简指令 + 文件四件套（无 shell/记忆/审批），上下文从零开始。</summary>

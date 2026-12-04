@@ -67,6 +67,16 @@ The bubble opens onto an agent that remembers. Markdown memory files under `work
 
 On the model side, any OpenAI-compatible endpoint plugs straight in, and multi-provider, multi-key configurations hot-swap at runtime; a protocol-family mechanism (openai / anthropic / zhipu / minimax / compshare / custom) makes non-OpenAI dialects nearly zero-adaptation.
 
+### Sub-agent crews: parallel workers you actually control
+
+Hand it a goal too big for one thread and the agent first agrees the split with you, then spawns a crew: each worker gets its own workspace, its own memory and skill set — and the **same tool face as the main agent** (files, memory, todo list, skills, media generation, artifact registration), with shell or MCP access granted on demand against a configurable ceiling and confirmed by you at spawn time.
+
+Work runs in the background, not in your face: `assign_task` returns a task id immediately, so the agent can fan out several tasks across several workers in parallel and collect them with a single wait; a new instruction from you breaks the wait instantly while the background work keeps going. Control is absolute — pause a worker (its current task wraps up at the next checkpoint, keeping partial results), resume it, or stop it outright (task cancelled, workspace and context preserved); closing the project stops everyone and writes a wrap-up summary.
+
+Authorization routes through the main agent, never around you. A worker that hits a sensitive operation (a shell command, creating a skill) surfaces the request to you as an approval — once per distinct call, with approvals and denials cached per task so you are not asked twice — and a worker can ask you questions directly; your answer flows back and it continues. Every capability grant and every approval lands in the project's `messages/audit.log`. Worker sessions persist to disk, so a long project survives a Helper restart, and long-running crews compact their own history to stay inside the context budget.
+
+And you can see all of it: the execution panel in the main window interleaves the main agent's tool calls with each sub-agent's, every line signed with the worker's name and its own color, still appending after the turn ends if background work is running. On the bubble's orbit, each worker gets its own chip — the same icon as your assistant, tinted in a harmonious palette — with a small state animation: breathing while thinking, scanning while running a tool, dimmed while waiting on your approval, bouncing when done.
+
 ### Generate images, video, and audio in chat
 
 A 🎬 Multimedia dropdown sits next to the model selector, listing the image and video models your providers expose — type metadata comes from the fetched model list, and the media choice never mixes with the chat model. Pick one and just ask: the agent composes the prompt plus the model's required parameters and calls `media_generate` — images come back from a synchronous endpoint right away, while video and other long jobs are submitted as async tasks and polled for up to five minutes (anything still running hands back a task id the agent can check later without resubmitting); the result renders right in the bubble, images inline and video/audio as playable cards. Delegated sub-agents can generate media too, and switching to a media model other than the selected one asks for your approval first.
@@ -149,7 +159,7 @@ Anything requiring a human is routed through the `IBrookInteraction` interface: 
 
 | Piece | Role |
 |---|---|
-| `AgentBrook.Agent.Core` | Agent, tools, memory, skills, MCP, team orchestration |
+| `AgentBrook.Agent.Core` | Agent, tools, memory, skills, MCP, sub-agent crew orchestration (background runner, pause/resume/stop, escalation approvals) |
 | `AgentBrook.Agent` | Console host (REPL) |
 | `AgentBrook.Helper` | Desktop host (Avalonia) — packaged on macOS, runs as-is on Windows |
 | `AgentBrook.A2A.Core` | A2A protocol core: Peer/Group sessions, event ledger, node identity |
@@ -240,7 +250,13 @@ cd src/AgentBrook.Agent && dotnet run
   "Agent": {
     "Instructions": "…",                 // capability boundaries + working principles
     "WorkspaceRoot": "../AgentBrook.Agent/workspace",
-    "RequireApprovalTools": ["run_command", "create_skill", "install_skill", "mcp_add_server", "spawn_worker"]
+    "RequireApprovalTools": ["run_command", "create_skill", "install_skill", "mcp_add_server", "spawn_worker"],
+    "WorkerCapabilityCeiling": "all",     // shell / mcp / all: what spawn_worker may ever grant
+    "WorkerTaskTimeoutSeconds": 600,      // per-task timeout (partial result kept, queue continues)
+    "WorkerResultMaxChars": 6000,         // truncation for results returned to the main agent
+    "WorkerApprovalMode": "ask",          // ask = escalate each sensitive call; deny = fail closed
+    "WorkerMaxRounds": 12,                // max approval rounds per worker task
+    "WorkerCompactChars": 60000           // worker session compaction threshold (0 = off)
   },
   "MCP": { "Servers": [ /* filesystem enabled; fetch and github as examples. Enable/disable/uninstall from Settings → Capabilities & Extensions → MCP Management (writes overrides/tombstones to workspace/mcp-user.json; applies when Helper restarts) */ ] },
   "Token": {
@@ -263,11 +279,11 @@ Runtime state is generated automatically and stays out of version control:
 | `workspace/models/tts/`, `workspace/voice/tts-log.txt` | Voice-announce model files (SHA-256 verified) and announce diagnostic log (synth/play timings and error codes; never the spoken text) |
 | `workspace/settings.json` | Assistant name, bubble icon, language, custom prompt |
 | `workspace/im/config.json` | IM channels and authorization mode (`InteractionMode`: `chat` default / `auto` auto-approve) |
-| `workspace/memory/`, `skills/`, `attachments/`, `projects/` | Memory, skills, attachments, team projects |
+| `workspace/memory/`, `skills/`, `attachments/`, `projects/` | Memory, skills, attachments, team projects (`projects/<date>-<id>/` holds `workers/<name>/` with its own memory and `session.json`, plus `shared/`, `messages/` bus and `audit.log`) |
 
 ## Built-in tools
 
-Around 57 tools ship with the core, grouped by surface:
+Around 64 tools ship with the core, grouped by surface:
 
 | Surface | Tools |
 |---|---|
@@ -276,7 +292,7 @@ Around 57 tools ship with the core, grouped by surface:
 | **Memory** | `memory_read` `memory_write` `memory_append` |
 | **Skills** | `list_skills` `load_skill` `create_skill` `install_skill` `skill_market` |
 | **MCP** | `mcp_list_servers` `mcp_add_server` `mcp_call` `mcp_tool_help` — plus every tool the configured servers expose |
-| **Team** | `start_project` `spawn_worker` `assign_task` `send_message` `broadcast_to_workers` `list_workers` `read_shared` `check_messages` |
+| **Team** | `start_project` `spawn_worker` `assign_task` `wait_workers` `list_tasks` `pause_worker` `resume_worker` `stop_worker` `close_project` `project_report` `send_to_worker` `broadcast_to_workers` `list_workers` `read_shared` (workers' own `send_message`/`check_messages`) — background-parallel crews with pause/resume/stop, escalation approvals routed to you, and per-worker result files |
 | **Media** | `media_generate` — image/video/audio generation through the selected media model (async task submit + polling; cross-model calls need approval) |
 | **Artifacts** | `register_artifact` — register a deliverable (path + purpose) for the artifacts card shown under the final reply |
 | **Interaction** | `ask_user` — suspends the turn for a real answer |

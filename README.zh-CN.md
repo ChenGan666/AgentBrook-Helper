@@ -67,6 +67,16 @@ AgentBrook Helper 是一个真正跑在你机器上的 AI 智能体的桌面客�
 
 模型层面，任意 OpenAI 兼容端点即插即用，多供应商多 Key 随时热切换；协议族机制（openai / anthropic / zhipu / minimax / compshare / custom）让不同协议的供应商几乎零适配成本接入。
 
+### 子 Agent 团队：可并行、可绝对控制的工作者
+
+遇到一条线忙不过来的目标，助手会先**和你商量怎么拆**，再派生一支团队：每个成员有自己的工作区、自己的记忆与技能，并且拥有**与主 Agent 相同的工具面**（文件、记忆、任务清单、技能、媒体生成、产物登记）；shell 与 MCP 按需授予、受能力天花板约束，派生时向你确认。
+
+干活在后台，不挡你的路：`assign_task` 立即返回任务号，助手可以把多项任务同时铺给多个成员并行推进，再统一等待收口；你发来新指令会立刻打断等待，后台任务照常继续。控制是绝对的——暂停（当前任务在检查点收尾、保留部分成果）、恢复、停止（取消任务，工作区与上下文都保留）；项目收尾时全员停止并写一份收尾摘要。
+
+授权经主 Agent 上报，绝不绕过你：成员碰到敏感操作（执行命令、创建技能）会把请求提交给你审批——同一调用只问一次，同一任务内已批准、已拒绝的都记住，不会反复打扰；成员也能直接向你提问，你的回答转达后它继续干活。每次能力授予与审批都写入项目 `messages/audit.log`。成员会话落盘保存，长项目重启 Helper 也能续作；跑久了会自动浓缩历史，把上下文控制在预算内。
+
+而且你全程看得见：主窗口的执行面板里，主 Agent 的工具调用与各成员的调用交织显示，每行带成员署名与专属颜色；回合结束后台还在跑的话，行会继续追加。气泡轨道上每个成员一枚专属芯片——和你助手同款的图标，配一套和谐的同调色——状态还有小动效：思考时呼吸、执行工具时左右扫视、等你审批时半透明、完成时弹跳一下。
+
 ### 在对话里生成图片、视频与音频
 
 模型选择器旁有一个 🎬 多媒体下拉，列出各供应商提供的图像与视频模型——类型信息来自拉取的模型列表元数据，媒体模型与对话模型互不混选。选中后直接开口即可：智能体自动组装提示词与模型所需参数调用 `media_generate`——图像走同步接口即时返回，视频等耗时任务提交异步任务并轮询（最长五分钟，仍在执行的会交回任务 ID，之后可随时续查而不重复提交）；结果直接呈现在气泡里，图片内联显示、视频/音频以可播放卡片呈现。委派出去的子智能体同样能生成媒体；改用当前所选之外的其他媒体模型会先征求你的授权。
@@ -149,7 +159,7 @@ IM 来的消息执行**与主界面输入完全相同的 Agent 回合**：多轮
 
 | 模块 | 职责 |
 |---|---|
-| `AgentBrook.Agent.Core` | 智能体、工具、记忆、技能、MCP、团队编排 |
+| `AgentBrook.Agent.Core` | 智能体、工具、记忆、技能、MCP、子 Agent 团队编排（后台执行机、暂停/恢复/停止、审批升级） |
 | `AgentBrook.Agent` | 控制台宿主（REPL） |
 | `AgentBrook.Helper` | 桌面宿主（Avalonia）—— macOS 有打包脚本，Windows 可直接运行 |
 | `AgentBrook.A2A.Core` | A2A 协议内核：Peer/Group 会话、事件账本、节点身份 |
@@ -240,7 +250,13 @@ cd src/AgentBrook.Agent && dotnet run
   "Agent": {
     "Instructions": "…",                 // 能力边界 + 工作准则
     "WorkspaceRoot": "../AgentBrook.Agent/workspace",
-    "RequireApprovalTools": ["run_command", "create_skill", "install_skill", "mcp_add_server", "spawn_worker"]
+    "RequireApprovalTools": ["run_command", "create_skill", "install_skill", "mcp_add_server", "spawn_worker"],
+    "WorkerCapabilityCeiling": "all",     // shell / mcp / all：spawn_worker 最多可授予的能力
+    "WorkerTaskTimeoutSeconds": 600,      // 子 Agent 单任务超时（部分结果保留，队列继续）
+    "WorkerResultMaxChars": 6000,         // 回传主 Agent 的结果截断上限
+    "WorkerApprovalMode": "ask",          // ask = 敏感操作逐次向你申请；deny = 一律拒绝
+    "WorkerMaxRounds": 12,                // 子 Agent 单任务最大审批轮数
+    "WorkerCompactChars": 60000           // 子 Agent 会话压缩阈值（0 = 关闭）
   },
   "MCP": { "Servers": [ /* filesystem 已启用；fetch 与 github 为示例。可在 设置 → 能力与扩展 → MCP 管理 启停/卸载（写入 workspace/mcp-user.json 覆盖/墓碑，重启 Helper 生效） */ ] },
   "Token": {
@@ -263,11 +279,11 @@ cd src/AgentBrook.Agent && dotnet run
 | `workspace/models/tts/`、`workspace/voice/tts-log.txt` | 语音播报模型文件（SHA-256 校验）与播报诊断日志（合成/播放耗时与错误码，不含播报文本） |
 | `workspace/settings.json` | 助手名字、气泡图标、语言、默认提示词 |
 | `workspace/im/config.json` | IM 通道配置与授权方式（`InteractionMode`：`chat` 默认 / `auto` 自动放行） |
-| `workspace/memory/`、`skills/`、`attachments/`、`projects/` | 记忆、技能、附件、团队项目 |
+| `workspace/memory/`、`skills/`、`attachments/`、`projects/` | 记忆、技能、附件、团队项目（`projects/<日期>-<id>/` 下为各成员 `workers/<名字>/`（含独立记忆与 `session.json`）、`shared/`、`messages/` 消息总线与 `audit.log`） |
 
 ## 内置工具
 
-核心内置约 57 个工具，按能力面分组：
+核心内置约 64 个工具，按能力面分组：
 
 | 能力面 | 工具 |
 |---|---|
@@ -276,7 +292,7 @@ cd src/AgentBrook.Agent && dotnet run
 | **记忆** | `memory_read` `memory_write` `memory_append` |
 | **技能** | `list_skills` `load_skill` `create_skill` `install_skill` `skill_market` |
 | **MCP** | `mcp_list_servers` `mcp_add_server` `mcp_call` `mcp_tool_help` —— 外加已配置服务器暴露的全部工具 |
-| **团队** | `start_project` `spawn_worker` `assign_task` `send_message` `broadcast_to_workers` `list_workers` `read_shared` `check_messages` |
+| **团队** | `start_project` `spawn_worker` `assign_task` `wait_workers` `list_tasks` `pause_worker` `resume_worker` `stop_worker` `close_project` `project_report` `send_to_worker` `broadcast_to_workers` `list_workers` `read_shared`（成员自身另有 `send_message`/`check_messages`）—— 后台并行团队，支持暂停/恢复/停止、审批升级到用户、逐成员结果落盘 |
 | **媒体** | `media_generate` —— 经所选多模态模型生成图片/视频/音频（异步任务提交+轮询；跨模型调用需授权） |
 | **产物** | `register_artifact` —— 登记交付文件（路径 + 用途），在最终回复底部的产物卡片中展示 |
 | **交互** | `ask_user` —— 挂起当前回合，等一个真实回答 |

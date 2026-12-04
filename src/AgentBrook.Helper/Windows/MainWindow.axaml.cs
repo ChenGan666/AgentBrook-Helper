@@ -1056,6 +1056,18 @@ public partial class MainWindow : Window
                     AppendToolLine($"工具 · {tool.Name} …");
                 }
                 break;
+            case BrookEvent.WorkerToolStarted wts:
+                AppendWorkerToolLine(wts.Worker, $"工具 · {wts.Tool} …");
+                break;
+            case BrookEvent.WorkerToolCompleted wtc:
+                AppendWorkerToolLine(wtc.Worker,
+                    $"✔ {wtc.Tool}：{(string.IsNullOrEmpty(wtc.ResultPreview) ? "完成" : wtc.ResultPreview)}");
+                break;
+            case BrookEvent.WorkerStateChanged wsc:
+                AppendWorkerToolLine(wsc.Worker,
+                    I18n.T(WorkerStateKey(wsc.State)) +
+                    (string.IsNullOrEmpty(wsc.Detail) ? "" : $" · {wsc.Detail}"));
+                break;
             case BrookEvent.PlanChanged plan:
                 UpsertPlanCard(plan.PlanText);   // todo_write 完成 → 计划卡原地刷新
                 break;
@@ -2218,6 +2230,45 @@ public partial class MainWindow : Window
             FontSize = 12.5,
             Foreground = new SolidColorBrush(Color.Parse("#9a9a9a")),
             Opacity = 0.85,
+        };
+        _execLastLine = line.Text;
+        _execCard!.SetSummary(Cut(line.Text, 60));
+        _execContent!.Children.Add(line);
+        ScrollToEnd();
+    }
+
+    /// <summary>worker 状态文案键（I18n 三语）。</summary>
+    private static string WorkerStateKey(string state) => state switch
+    {
+        "Idle" => "ui.worker.state.idle",
+        "Queued" => "ui.worker.state.queued",
+        "Running" => "ui.worker.state.running",
+        "Awaiting" => "ui.worker.state.awaiting",
+        "Paused" => "ui.worker.state.paused",
+        "Stopped" => "ui.worker.state.stopped",
+        _ => "ui.worker.state.running",
+    };
+
+    /// <summary>每个子代理固定配色（同调渐变 WorkerColors，与气泡轨道芯片同源；名字哈希稳定取色）。</summary>
+    private static Color WorkerColor(string worker) => WorkerColors.For(worker);
+
+    /// <summary>
+    /// 子代理过程行：进入与主 Agent 相同的执行卡，但以「🧵 子代理名」署名 + 子代理专属配色区分
+    /// （需求：主 Agent 与各子 Agent 的执行过程同屏展示、逐代理区分）。回合结束后台 worker 事件到达时
+    /// 会重新创建执行卡继续追加（CollapseExecGroup 已置空 _execCard）。
+    /// </summary>
+    private void AppendWorkerToolLine(string worker, string text)
+    {
+        BeginExecGroupIfNeeded();
+
+        var display = $"🧵 {worker} · {text}";
+        var line = new TextBlock
+        {
+            Text = display.Length > 240 ? display[..240] + "…" : display,   // 比主 Agent 行(160)放宽：署名+预览需更多空间
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12.5,
+            Foreground = new SolidColorBrush(WorkerColor(worker)),
+            Opacity = 0.9,
         };
         _execLastLine = line.Text;
         _execCard!.SetSummary(Cut(line.Text, 60));

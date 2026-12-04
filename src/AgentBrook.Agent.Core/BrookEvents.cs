@@ -30,6 +30,16 @@ public abstract record BrookEvent
     /// <summary>一次工具调用完成（ResultPreview 为结果前若干字符，供宿主展示执行反馈）。</summary>
     public sealed record ToolCompleted(string Name, string? ResultPreview) : BrookEvent;
 
+    /// <summary>子代理发起一次工具调用（Worker 为子代理名，delegate 子代理固定为 "delegate"）。
+    /// 宿主执行面板据此渲染子代理过程行（与主 Agent 工具行区分署名）。</summary>
+    public sealed record WorkerToolStarted(string Worker, string Tool, string? ArgumentsJson) : BrookEvent;
+
+    /// <summary>子代理一次工具调用完成（ResultPreview 为结果前若干字符）。</summary>
+    public sealed record WorkerToolCompleted(string Worker, string Tool, string? ResultPreview) : BrookEvent;
+
+    /// <summary>子代理状态变化（Queued/Running/Paused/Stopped/Idle；Detail 为附加说明，如任务描述）。</summary>
+    public sealed record WorkerStateChanged(string Worker, string State, string? Detail) : BrookEvent;
+
     /// <summary>任务清单更新（todo_write 完成后发出，PlanText 为完整渲染文本，宿主可直接展示）。</summary>
     public sealed record PlanChanged(string PlanText) : BrookEvent;
 

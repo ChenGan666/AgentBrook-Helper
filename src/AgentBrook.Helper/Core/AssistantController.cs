@@ -396,6 +396,7 @@ public sealed class AssistantController : IBrookInteraction
                 additionalInstructions: A2AAgentTools.Instructions);
 
             Agent.SessionTitleChanged += _ => SessionsChanged?.Invoke();   // 自动命名等标题变化 → UI 刷新
+            Agent.WorkerActivity += OnWorkerActivity;   // 子代理过程事件 → 主事件通道（执行面板/轨道按署名渲染）
 
             ReadyChanged?.Invoke();
             StartupFinished?.Invoke();
@@ -471,8 +472,23 @@ public sealed class AssistantController : IBrookInteraction
 
     public void Shutdown()
     {
+        _ = Agent?.StopAllWorkersAsync();   // 后台子代理停止并落盘（退出路径，fire-and-forget）
         _lifetime?.Shutdown();
     }
+
+    /// <summary>
+    /// 子代理活动事件（后台线程发出，回合内/回合外均可能）→ marshal 到 UI 线程，
+    /// 进入与主 Agent 相同的事件通道：执行面板按子代理署名渲染、轨道按 worker 区分。
+    /// </summary>
+    private void OnWorkerActivity(BrookEvent e) =>
+        Dispatcher.UIThread.Post(() =>
+        {
+            try { EventRaised?.Invoke(e); }
+            catch (Exception ex) { Console.Error.WriteLine($"[worker-event] ✖ {ex.Message}"); }
+        });
+
+    /// <summary>后台子代理是否有在途任务（App 退出忙判定）。</summary>
+    public bool WorkerBusy => Agent?.HasActiveWorkers ?? false;
 
     /// <summary>发送一条用户指令并跑完整个回合（含 HITL 路由）。</summary>
     public async Task SendAsync(string text) => await SendAsync(new ChatMessage(ChatRole.User, text));

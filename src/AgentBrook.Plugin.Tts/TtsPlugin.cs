@@ -18,7 +18,7 @@ namespace AgentBrook.Plugin.Tts;
 /// 生命周期合规（doc/19）：ShutdownAsync 幂等释放引擎与播放器，无后台常驻线程。
 /// </summary>
 [PluginEntry("tts")]
-public sealed class TtsPlugin : IHelperPlugin, ISettingsContributor, ITtsCapability
+public sealed class TtsPlugin : IHelperPlugin, ISettingsContributor, ITtsCapability, ITtsSynthesis
 {
     // ── 出厂音色表（1.0.5：用户全量试听定稿三选——zf_024/zm_010/af_maple；
     //    sid=voices.bin 序号，完整 103 音色映射见 doc/Voice/07 附录 B）──
@@ -109,6 +109,7 @@ public sealed class TtsPlugin : IHelperPlugin, ISettingsContributor, ITtsCapabil
             ["tts.voice"] = "zf_024",
             ["tts.speed"] = 1.0,
             ["tts.volume"] = 80.0,
+            ["tts.im_voice_enabled"] = false,   // D2：IM 语音独立开关、默认关（缺键也关闭）
         };
         var changed = false;
         foreach (var (k, v) in defaults)
@@ -363,6 +364,72 @@ public sealed class TtsPlugin : IHelperPlugin, ISettingsContributor, ITtsCapabil
         await Task.CompletedTask;
     }
 
+    // ── ITtsSynthesis（纯合成不播放，doc/Voice/08 §4.2——IM 语音消息等不出声场景）──
+
+    TtsEngineStatus ITtsSynthesis.DescribeEngine() => DescribeEngine();
+
+    bool ITtsSynthesis.IsReady => IsReady;
+
+    /// <summary>纯合成：整段一次生成（不做句级切分——切分属播放流水线语义），不占播报单槽、
+    /// 不驱动播放器、不落临时盘（内存 RIFF 字节直接回传）。取消点在等待与生成前。</summary>
+    async Task<TtsSynthesisResult> ITtsSynthesis.SynthesizeAsync(TtsSynthesisRequest request, CancellationToken cancellationToken)
+    {
+        if (_engine is null || _store is null)
+            return SynthFail("tts.not-initialized", "插件未初始化");
+        if (string.IsNullOrWhiteSpace(request.Text))
+            return SynthFail("tts.empty-text", "合成文本为空");
+        if (!_store.IsInstalledQuick())
+            return SynthFail("tts.model.missing", "模型未安装");
+
+        var (voice, speed, _) = ResolveVoiceSpeedVolume(new TtsSpeakRequest { Text = request.Text, Voice = request.Voice, Speed = request.Speed });
+        var sid = Voices.FirstOrDefault(v => v.Id == voice).Sid;
+        if (sid == 0)
+        {
+            voice = Voices[0].Id;   // 存量旧音色 id 兜底（与 SpeakAsync 同规则）
+            sid = Voices[0].Sid;
+        }
+
+        var sw = Stopwatch.StartNew();
+        var modelDir = _store.GroupDir();
+        if (!_engine.Bind(modelDir))
+            return SynthFail("tts.model.missing", "模型目录不完整");
+        try
+        {
+            var (sampleRate, samples) = await Task.Run(() => _engine.Generate(request.Text, speed, sid, cancellationToken), cancellationToken)
+                .ConfigureAwait(false);
+            var synthMs = (int)sw.ElapsedMilliseconds;
+            var audioMs = (int)(samples.Length * 1000.0 / Math.Max(1, sampleRate));
+            var wavBytes = Wav.WritePcm16Bytes(samples, sampleRate);
+            TtsLog.Write($"synth-only ok: chars={request.Text.Length} voice={voice} speed={speed:F2} synthMs={synthMs} audioMs={audioMs}");
+            return new TtsSynthesisResult
+            {
+                Success = true,
+                WavBytes = wavBytes,
+                SampleRate = sampleRate,
+                AudioMs = audioMs,
+                SynthMs = synthMs,
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            TtsLog.Write("synth-only cancelled");
+            return new TtsSynthesisResult { Success = false, ErrorCode = "tts.cancelled" };
+        }
+        catch (Exception ex)
+        {
+            _host?.Log($"[tts] 纯合成异常：{ex.Message}");
+            TtsLog.Write($"synth-only error: {ex.GetType().Name}");
+            return SynthFail("tts.synth", "合成失败");
+        }
+
+        TtsSynthesisResult SynthFail(string code, string zhText) => new()
+        {
+            Success = false,
+            ErrorCode = code,
+            ErrorText = code == "tts.cancelled" ? zhText : L(zhText, "Synthesis failed", "Sintesis gagal"),
+        };
+    }
+
     // ── ISettingsContributor ───────────────────────────────────────────────
 
     public string SettingsSchemaJson() => JsonSerializer.Serialize(new
@@ -376,6 +443,8 @@ public sealed class TtsPlugin : IHelperPlugin, ISettingsContributor, ITtsCapabil
                 [
                     new { key = "tts.auto_announce", type = "toggle",
                           title = L("任务完成后自动播报", "Auto announce after task completes", "Otomatis umumkan setelah tugas selesai") },
+                    new { key = "tts.im_voice_enabled", type = "toggle",
+                          title = L("IM 会话语音消息（微信/TG 完成后追加语音文件）", "IM voice message (append audio file after task completes in IM sessions)", "Pesan suara IM (lampirkan file audio setelah tugas selesai)") },
                     new { key = "tts.announce_timing", type = "choice",
                           title = L("播报时机", "Announce timing", "Waktu pengumuman"),
                           choices = new[] { L("仅窗口后台时", "Only when window inactive", "Hanya saat jendela tidak aktif"),

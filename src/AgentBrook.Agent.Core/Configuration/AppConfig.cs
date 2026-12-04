@@ -73,6 +73,24 @@ public sealed class AgentOptions
     /// </summary>
     public string WorkerCapabilityCeiling { get; set; } = "all";
 
+    /// <summary>worker 单任务超时（秒）：超时后当前任务以部分结果收尾，队列继续。</summary>
+    public int WorkerTaskTimeoutSeconds { get; set; } = 600;
+
+    /// <summary>worker 任务结果回传主 Agent 的字符截断上限。</summary>
+    public int WorkerResultMaxChars { get; set; } = 6000;
+
+    /// <summary>
+    /// worker 升级审批模式：ask（逐次经用户批准，默认）/ deny（fail-closed 一律拒绝）。
+    /// 会话级"完全访问"（宿主 FullAccess）语义自动生效于两种模式之上。
+    /// </summary>
+    public string WorkerApprovalMode { get; set; } = "ask";
+
+    /// <summary>worker 单任务最大审批轮数（防审批死循环）。</summary>
+    public int WorkerMaxRounds { get; set; } = 12;
+
+    /// <summary>worker 会话压缩阈值（字符），超过后用轻量模型浓缩为摘要注入会话头。0 表示关闭。</summary>
+    public long WorkerCompactChars { get; set; } = 60_000;
+
     /// <summary>技能市场索引 URL（JSON：{"skills":[{"name","description","url"}]}）。留空表示未启用。</summary>
     public string? SkillMarketUrl { get; set; }
 
