@@ -52,8 +52,11 @@ public sealed class InteractionCard : StackPanel
 
     /// <param name="iconData">类型图标路径；为 null 时不显示图标。</param>
     /// <param name="collapsible">内容超限高时提供「展开/收起」入口；false 则完整显示、无滚动条。</param>
+    /// <param name="iconControl">自定义头部图标控件（如子代理机器人身份图标）；优先于 <paramref name="iconData"/>。</param>
+    /// <param name="titleBrush">标题颜色；null 用默认中性灰（子代理用专属色区分）。</param>
     public InteractionCard(string title, Control content, InteractionState state = InteractionState.Pending,
-        string? statusText = null, string? iconData = null, bool collapsed = false, bool collapsible = false)
+        string? statusText = null, string? iconData = null, bool collapsed = false, bool collapsible = false,
+        Control? iconControl = null, IBrush? titleBrush = null)
     {
         _collapsible = collapsible;
         Spacing = 4;
@@ -62,7 +65,13 @@ public sealed class InteractionCard : StackPanel
         // ── 头部：图标 + 标题 + 摘要(*) + 状态 + 折叠箭头；摘要列受宽约束并省略号截断 ──
         var head = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto"), ColumnSpacing = 8 };
         var col = 0;
-        if (iconData is not null)
+        if (iconControl is not null)
+        {
+            iconControl.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(iconControl, col++);
+            head.Children.Add(iconControl);
+        }
+        else if (iconData is not null)
         {
             head.Children.Add(new PathIcon
             {
@@ -77,7 +86,7 @@ public sealed class InteractionCard : StackPanel
         {
             Text = title,
             FontSize = 12,
-            Foreground = new SolidColorBrush(Color.Parse("#c8c8c8")),
+            Foreground = titleBrush ?? new SolidColorBrush(Color.Parse("#c8c8c8")),
             VerticalAlignment = VerticalAlignment.Center,
             [Grid.ColumnProperty] = col++,
         });

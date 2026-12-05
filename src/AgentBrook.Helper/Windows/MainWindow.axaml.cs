@@ -101,6 +101,20 @@ public partial class MainWindow : Window
     private InteractionCard? _execCard;
     private StackPanel? _execContent;
     private string? _execLastLine;
+    /// <summary>子代理独立卡片：聊天流外层，每个子代理一张（跨回合保留，清屏时失效）。</summary>
+    private readonly Dictionary<string, WorkerCard> _workerCards = new(StringComparer.Ordinal);
+
+    /// <summary>子代理卡：机器人身份图标 + 专属色标题 + 独立过程内容；状态与气泡轨道芯片联动。</summary>
+    private sealed class WorkerCard
+    {
+        public required InteractionCard Card { get; init; }
+        public required StackPanel Content { get; init; }
+        public required WorkerAgentGlyph Glyph { get; init; }
+        public required IBrush LineBrush { get; init; }
+        /// <summary>当前头部业务状态/状态文案（相同则跳过 SetState，避免频繁工具事件反复重启流光动画）。</summary>
+        public InteractionState CardState { get; set; } = InteractionState.Running;
+        public string? StatusText { get; set; }
+    }
 
     // 回合外诊断日志（启动期 MCP 连接失败等）：静态失败卡，不启动流光/计时器
     private InteractionCard? _startupLogCard;
@@ -778,6 +792,7 @@ public partial class MainWindow : Window
         _execCard = null;
         _execContent = null;
         _execLastLine = null;
+        ResetWorkerCards();   // 子代理外层卡片随面板清空（图标动画节拍一并停止）
         _startupLogCard = null;
         _startupLogContent = null;
         UpdateSessionTitle();
@@ -1034,6 +1049,7 @@ public partial class MainWindow : Window
                     _execCard = null;
                     _execContent = null;
                     _execLastLine = null;
+                    ResetWorkerCards();   // 子代理外层卡片随会话清空
                     _startupLogCard = null;
                     _startupLogContent = null;
                     _lastKnownTotal = 0;   // 新会话：历史光标归零
@@ -1057,16 +1073,15 @@ public partial class MainWindow : Window
                 }
                 break;
             case BrookEvent.WorkerToolStarted wts:
-                AppendWorkerToolLine(wts.Worker, $"工具 · {wts.Tool} …");
+                AppendWorkerToolLine(wts.Worker, $"工具 · {wts.Tool} …", WorkerAgentGlyph.GlyphState.Working);
                 break;
             case BrookEvent.WorkerToolCompleted wtc:
                 AppendWorkerToolLine(wtc.Worker,
-                    $"✔ {wtc.Tool}：{(string.IsNullOrEmpty(wtc.ResultPreview) ? "完成" : wtc.ResultPreview)}");
+                    $"✔ {wtc.Tool}：{(string.IsNullOrEmpty(wtc.ResultPreview) ? "完成" : wtc.ResultPreview)}",
+                    WorkerAgentGlyph.GlyphState.Thinking);
                 break;
             case BrookEvent.WorkerStateChanged wsc:
-                AppendWorkerToolLine(wsc.Worker,
-                    I18n.T(WorkerStateKey(wsc.State)) +
-                    (string.IsNullOrEmpty(wsc.Detail) ? "" : $" · {wsc.Detail}"));
+                UpdateWorkerState(wsc.Worker, wsc.State, wsc.Detail);
                 break;
             case BrookEvent.PlanChanged plan:
                 UpsertPlanCard(plan.PlanText);   // todo_write 完成 → 计划卡原地刷新
@@ -2249,31 +2264,112 @@ public partial class MainWindow : Window
         _ => "ui.worker.state.running",
     };
 
-    /// <summary>每个子代理固定配色（同调渐变 WorkerColors，与气泡轨道芯片同源；名字哈希稳定取色）。</summary>
-    private static Color WorkerColor(string worker) => WorkerColors.For(worker);
-
     /// <summary>
-    /// 子代理过程行：进入与主 Agent 相同的执行卡，但以「🧵 子代理名」署名 + 子代理专属配色区分
-    /// （需求：主 Agent 与各子 Agent 的执行过程同屏展示、逐代理区分）。回合结束后台 worker 事件到达时
-    /// 会重新创建执行卡继续追加（CollapseExecGroup 已置空 _execCard）。
+    /// 子代理过程行：写入该子代理自己的独立卡片（聊天流外层，与主 Agent 的「终端」执行卡平级、互不混排）。
+    /// 卡片头部 = 机器人身份图标 + 名字 + 最新摘要 + 状态；默认折叠，点开看全过程。
     /// </summary>
-    private void AppendWorkerToolLine(string worker, string text)
+    private void AppendWorkerToolLine(string worker, string text, WorkerAgentGlyph.GlyphState state)
     {
-        BeginExecGroupIfNeeded();
-
-        var display = $"🧵 {worker} · {text}";
-        var line = new TextBlock
+        var card = EnsureWorkerCard(worker);
+        card.Glyph.SetState(state);
+        SetWorkerCardState(card, InteractionState.Running, I18n.T("ui.worker.state.running"));
+        var display = text.Length > 240 ? text[..240] + "…" : text;   // 比主 Agent 行(160)放宽：结果预览需更多空间
+        card.Content.Children.Add(new TextBlock
         {
-            Text = display.Length > 240 ? display[..240] + "…" : display,   // 比主 Agent 行(160)放宽：署名+预览需更多空间
+            Text = display,
             TextWrapping = TextWrapping.Wrap,
             FontSize = 12.5,
-            Foreground = new SolidColorBrush(WorkerColor(worker)),
-            Opacity = 0.9,
-        };
-        _execLastLine = line.Text;
-        _execCard!.SetSummary(Cut(line.Text, 60));
-        _execContent!.Children.Add(line);
+            Foreground = card.LineBrush,
+        });
+        card.Card.SetSummary(display);
         ScrollToEnd();
+    }
+
+    /// <summary>更新卡片头部业务状态/文案（仅变化时写，避免频繁重复启动流光）。</summary>
+    private static void SetWorkerCardState(WorkerCard card, InteractionState state, string status)
+    {
+        if (card.CardState == state && card.StatusText == status)
+        {
+            return;
+        }
+        card.CardState = state;
+        card.StatusText = status;
+        card.Card.SetState(state, status);
+    }
+
+    /// <summary>取得（或按需创建）该子代理的独立外层卡片；跨回合复用同一张（一个子代理一个显示区域）。</summary>
+    private WorkerCard EnsureWorkerCard(string worker)
+    {
+        if (_workerCards.TryGetValue(worker, out var card))
+        {
+            return card;
+        }
+        var accent = WorkerColors.For(worker);
+        var glyph = new WorkerAgentGlyph(accent);
+        var content = new StackPanel { Spacing = 2 };
+        var interaction = new InteractionCard(worker, content, InteractionState.Running,
+            iconControl: glyph,
+            titleBrush: new SolidColorBrush(accent),
+            collapsed: true, collapsible: true);   // 默认折叠：头部显示最新一行与状态，点开看全过程
+        _chatPanel!.Children.Add(interaction);
+        card = new WorkerCard
+        {
+            Card = interaction,
+            Content = content,
+            Glyph = glyph,
+            LineBrush = new SolidColorBrush(accent),
+        };
+        _workerCards[worker] = card;
+        ScrollToEnd();
+        return card;
+    }
+
+    /// <summary>
+    /// 子代理状态 → 卡片状态（与气泡轨道芯片同一套映射与微动画：执行=扫视/思考=眨眼/等待=半闭琥珀/结束=绿色弹跳）。
+    /// 只更新既有卡片的图标与状态文案，不再往过程流里刷状态行。
+    /// </summary>
+    private void UpdateWorkerState(string worker, string state, string? detail)
+    {
+        var terminal = state is "Idle" or "Stopped";
+        if (!_workerCards.TryGetValue(worker, out var card))
+        {
+            if (terminal)
+            {
+                return;   // 空闲/停止不是「执行过程」：没有既有卡片就不新建（与气泡芯片 ensureChip:false 一致）
+            }
+            card = EnsureWorkerCard(worker);
+        }
+
+        var glyphState = state switch
+        {
+            "Running" => WorkerAgentGlyph.GlyphState.Thinking,
+            "Queued" or "Paused" or "Awaiting" => WorkerAgentGlyph.GlyphState.Waiting,
+            "Idle" or "Stopped" => WorkerAgentGlyph.GlyphState.Done,
+            _ => WorkerAgentGlyph.GlyphState.Thinking,
+        };
+        card.Glyph.SetState(glyphState);
+        var status = I18n.T(WorkerStateKey(state)) + (string.IsNullOrEmpty(detail) ? "" : $" · {detail}");
+        SetWorkerCardState(card, glyphState switch
+        {
+            WorkerAgentGlyph.GlyphState.Done => InteractionState.Done,
+            WorkerAgentGlyph.GlyphState.Waiting => InteractionState.Pending,
+            _ => InteractionState.Running,
+        }, status);
+        if (!string.IsNullOrEmpty(detail))
+        {
+            card.Card.SetSummary(detail);
+        }
+        ScrollToEnd();
+    }
+
+    /// <summary>清屏时释放子代理卡引用并停掉图标动画节拍（防后台定时器空转）；跨回合不清。</summary>
+    private void ResetWorkerCards()
+    {
+        foreach (var card in _workerCards.Values)
+        {
+            card.Glyph.Stop();
+        }
+        _workerCards.Clear();
     }
 
     private void BeginExecGroupIfNeeded()
@@ -2311,6 +2407,7 @@ public partial class MainWindow : Window
         _execCard = null;
         _execContent = null;
         _execLastLine = null;
+        // 子代理卡片是聊天流外层独立卡片：不随回合执行卡收起/失效，跨回合持续更新
         _planCard?.Collapse();   // 计划卡同收（卡片保留，下轮 todo_write 原地更新）
         if (_planCard is not null && _planDone == _planTotal && _planTotal > 0)
         {
