@@ -33,6 +33,12 @@ public sealed class TeamTools
     private readonly int _maxRounds;
     private readonly long _compactChars;
     private readonly Func<string, CancellationToken, Task<string?>>? _summarize;
+    private readonly string _workspaceRoot;
+    private readonly Tools.FileTools _fileTools;   // read_shared 转调用：与主 Agent 读文件的规则一致
+
+    /// <summary>project_report 的合计上限与单个任务结果的保留字符数。</summary>
+    public const int ReportMaxChars = 8_000;
+    public const int ReportResultChars = 1_200;
 
     public TeamTools(string workspaceRoot,
         AppConfig config,
@@ -43,8 +49,10 @@ public sealed class TeamTools
         Func<bool> hasPendingSteering,
         Action<BrookEvent>? workerEvent = null,
         Func<string, string>? restore = null,
-        Func<string, CancellationToken, Task<string?>>? summarize = null)
+        Func<string, CancellationToken, Task<string?>>? summarize = null,
+        string? imageHint = null)
     {
+        _workspaceRoot = workspaceRoot;
         _projectsRoot = Path.Combine(workspaceRoot, "projects");
         _capabilityCeiling = config.Agent.WorkerCapabilityCeiling;
         _mcpServers = config.MCP.Servers.Select(s => s.Name).ToList();
@@ -61,6 +69,9 @@ public sealed class TeamTools
         _maxRounds = config.Agent.WorkerMaxRounds;
         _compactChars = config.Agent.WorkerCompactChars;
         _summarize = summarize;
+        // read_shared 转调用：与主 Agent 读文件的规则一致。图片提示由宿主传入——主 Agent 有 vision_check，提示指向它
+        _fileTools = new Tools.FileTools(new Infrastructure.Workspace(workspaceRoot), config.Agent.MaxToolOutputChars,
+            imageHint: imageHint);
     }
 
     /// <summary>是否有在途/排队的 worker 任务（宿主退出忙判定用）。</summary>
@@ -332,37 +343,99 @@ public sealed class TeamTools
         return $"✔ 项目已收尾：全部子代理停止并落盘，收尾摘要见 {root} 的 project-final.md。可开启新项目。";
     }
 
-    [Description("汇总当前项目全部工作 Agent 的已完成任务成果（一份精炼报告，避免逐个读取结果文件）。")]
+    [Description("汇总当前项目全部工作 Agent 的已完成任务成果（一份精炼报告，避免逐个读取结果文件）。每个任务带结果文件路径；放不下的任务只列标题，全文用 read_file 读取。")]
     public string project_report()
     {
         if (_team is null)
         {
             return "尚未开启项目。";
         }
-        var sb = new StringBuilder($"# 项目报告\n目标：{_team.Goal}\n");
+        var sections = new List<ReportSection>();
         foreach (var n in _team.WorkerNames)
         {
             var handle = _team.GetWorker(n)!;
             var rt = handle.Runtime;
-            sb.AppendLine($"\n## {n}（{handle.Role}）");
+            sections.Add(new ReportSection($"## {n}（{handle.Role}）", null, IsGroup: true));
             foreach (var rec in rt.History.Where(r => r.State is WorkerTaskState.Done or WorkerTaskState.Partial))
             {
-                sb.AppendLine($"### {rec.Id} [{StateText(rec.State)}] {rec.Description}");
+                var heading = $"### {rec.Id} [{StateText(rec.State)}] {rec.Description}";
+                string? body = null;
                 if (rec.ResultFile is not null)
                 {
                     var full = Path.Combine(rt.WorkerDir, rec.ResultFile);
                     if (File.Exists(full))
                     {
+                        // 标题行带上结果文件路径：全文随时能用 read_file 取回
+                        heading += $"（结果文件：{Path.GetRelativePath(_workspaceRoot, full).Replace('\\', '/')}）";
                         try
                         {
-                            sb.AppendLine(Truncate(StripResultHeader(File.ReadAllText(full)), 1200));
+                            // 过大的结果文件不进报告（路径已在标题行里）
+                            if (new FileInfo(full).Length <= 1_000_000)
+                            {
+                                body = Truncate(StripResultHeader(File.ReadAllText(full)), ReportResultChars);
+                            }
                         }
                         catch { }
                     }
                 }
+                sections.Add(new ReportSection(heading, body));
             }
         }
-        return Truncate(sb.ToString(), 8000);
+        return ComposeReport(_team.Goal, sections);
+    }
+
+    /// <summary>报告的一段：工作 Agent 的分组标题，或一个已完成任务（标题行 + 可选的结果正文）。</summary>
+    internal sealed record ReportSection(string Heading, string? Body, bool IsGroup = false);
+
+    /// <summary>
+    /// 把各段拼成报告（纯函数）：合计放不下的任务只列标题行，不整段消失；
+    /// 判断"放不放得下"时把后面各段的标题行和结尾说明也算进去，正常情况下不会落到最后兜底的截断。
+    /// 结果恒不超过 <see cref="ReportMaxChars"/>。
+    /// </summary>
+    internal static string ComposeReport(string goal, IReadOnlyList<ReportSection> sections)
+    {
+        var sb = new StringBuilder($"# 项目报告\n目标：{goal}\n");
+        const string noticePrefix = "\n（另有 ";
+        const string noticeSuffix = " 个任务只列了标题；全文用 read_file 按结果文件路径读取）";
+        var noticeMax = noticePrefix.Length + 6 + noticeSuffix.Length + 1;
+        // 每一段只列标题时要占的长度
+        var headingSizes = sections.Select(s => (s.IsGroup ? 2 : 0) + s.Heading.Length + 1).ToArray();
+        var minTailAfter = new long[sections.Count + 1];
+        for (var i = sections.Count - 1; i >= 0; i--)
+        {
+            minTailAfter[i] = minTailAfter[i + 1] + headingSizes[i];
+        }
+
+        var titleOnly = 0;
+        for (var i = 0; i < sections.Count; i++)
+        {
+            var s = sections[i];
+            if (s.IsGroup)
+            {
+                sb.AppendLine().AppendLine(s.Heading);
+                continue;
+            }
+            var full = s.Body is null ? s.Heading : s.Heading + "\n" + s.Body;
+            // 放得下全文，且放完之后剩下的标题行与结尾说明仍然有地方：才放全文。
+            // 结尾说明一律计入预留：否则前面某个任务降为标题后，后面的任务反而又"放得下"了。
+            if (sb.Length + full.Length + 1 + minTailAfter[i + 1] + noticeMax <= ReportMaxChars)
+            {
+                sb.AppendLine(full);
+            }
+            else
+            {
+                sb.AppendLine(s.Heading);   // 合计放不下：这个任务只列标题行
+                titleOnly++;
+            }
+        }
+        if (titleOnly > 0)
+        {
+            sb.AppendLine($"{noticePrefix}{titleOnly}{noticeSuffix}");
+        }
+        return sb.Length <= ReportMaxChars
+            ? sb.ToString()
+            : Infrastructure.OutputTruncator.HeadTail(sb.ToString(), ReportMaxChars, headRatio: 0.5,
+                errorBoost: false, hint: "；各任务的结果文件路径见标题行，可用 read_file 读取");
     }
 
     [Description("向某个工作 Agent 发送实时消息（补充信息、变更要求、成员间协作）：排队到其当前任务之后处理，处理结果会以通知形式回给你。")]
@@ -430,14 +503,17 @@ public sealed class TeamTools
         return sb.ToString();
     }
 
-    [Description("读取共享区文件清单或指定文件内容（shared/ 为团队共享交付区）。path 留空列出清单。")]
-    public string read_shared([Description("相对 shared/ 的文件路径，留空列目录")] string? path = null)
+    [Description("读取共享区文件清单或指定文件内容（shared/ 为团队共享交付区）。path 留空列出清单；读文件时分段返回，截断提示里给出继续读取的 offset。")]
+    public async Task<string> read_shared(
+        [Description("相对 shared/ 的文件路径，留空列目录")] string? path = null,
+        [Description("从全文第几个字符开始读（默认 0）。上一次返回的截断提示里会给出下一段的 offset")] int offset = 0,
+        [Description("本次最多读取的字符数，默认 20000")] int max_chars = 20_000)
     {
         if (_team is null)
         {
             return "尚未开启项目。";
         }
-        var shared = _team.SharedDir;
+        var shared = Path.GetFullPath(_team.SharedDir);
         if (string.IsNullOrWhiteSpace(path))
         {
             var files = Directory.EnumerateFiles(shared, "*", SearchOption.AllDirectories)
@@ -445,11 +521,14 @@ public sealed class TeamTools
             return files.Count == 0 ? "（shared/ 为空）" : "shared/ 文件：\n" + string.Join("\n", files);
         }
         var full = Path.GetFullPath(Path.Combine(shared, path));
-        if (!full.StartsWith(Path.GetFullPath(shared), StringComparison.Ordinal) || !File.Exists(full))
+        var inside = Path.GetRelativePath(shared, full);
+        if (inside == ".." || inside.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(inside) || !File.Exists(full))
         {
             return $"文件不存在：{path}";
         }
-        return File.ReadAllText(full);
+        // 路径仍然只在 shared/ 内解析；读到文件后转调 read_file——分段、拒读超大文件、
+        // 二进制与图片提示的规则与主 Agent 读文件完全一致（此前是整读，worker 放进来的图片会被读成乱码）
+        return await _fileTools.read_file(Path.GetRelativePath(_workspaceRoot, full), max_chars, offset);
     }
 
     private WorkerRuntime? GetRuntime(string workerName, out string error)

@@ -785,6 +785,8 @@ public sealed class ImComposition
     /// <summary>插件宿主（静态类别加载器用；未启动为 null）。</summary>
     internal PluginHost? PluginHostInternal => _pluginHost;
     internal MessagingService? MessagingInternal => _messaging;
+    /// <summary>版本化会话存储（版本快照回收入口用：文件系统 / 协调器 / 提交日志取的都是组合里的同一批实例）。</summary>
+    internal VersionedSessionStore? VersionedStoreInternal => _store;
     internal List<(string ChannelId, string InstanceId)> BoundInternal =>
         [.. _bound.Select(b => (b.ChannelId, b.InstanceId))];
 

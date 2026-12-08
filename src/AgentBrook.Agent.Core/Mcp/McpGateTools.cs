@@ -20,6 +20,9 @@ public sealed class McpGateTools
     /// <summary>拒绝调用的工具（读取媒体为 base64 会把上下文撑爆，当前模型无视觉能力）。</summary>
     private static readonly HashSet<string> DenyList = new(StringComparer.OrdinalIgnoreCase) { "read_media_file" };
 
+    /// <summary>mcp_tool_help 返回的参数定义上限（字符）。</summary>
+    public const int SchemaMaxChars = 20_000;
+
     /// <summary>
     /// allowedServers 非空时为 worker 作用域门面：共享主连接，但只放行白名单服务器的工具
     /// （连接由主 Agent 启动时建立并复用，不重复拉起服务器进程）。
@@ -69,7 +72,9 @@ public sealed class McpGateTools
             };
             if (text.Length > _maxOutputChars)
             {
-                text = text[.._maxOutputChars] + "\n…（输出过长已截断）";
+                // 保头保尾：工具返回的错误说明与结论常在末尾
+                text = Infrastructure.OutputTruncator.HeadTail(text, _maxOutputChars, headRatio: 0.5,
+                    errorBoost: true, hint: "；需要完整结果请缩小查询范围或分段调用");
             }
             return text;
         }
@@ -99,13 +104,19 @@ public sealed class McpGateTools
         var schema = f.JsonSchema.ValueKind is JsonValueKind.Object
             ? f.JsonSchema.GetRawText()
             : "{}";
-        if (schema.Length > 3000)
-        {
-            schema = schema[..3000] + "…（已截断）";
-        }
-        sb.AppendLine(schema);
+        sb.AppendLine(LimitSchema(schema));
         return sb.ToString();
     }
+
+    /// <summary>
+    /// 参数定义超长时保头保尾（上限 <see cref="SchemaMaxChars"/>）。上限从 3,000 提到 20,000：
+    /// 常见的 Schema 里 required 排在 properties 之后，按头部截断切掉的正是它。
+    /// </summary>
+    internal static string LimitSchema(string schema) =>
+        schema.Length <= SchemaMaxChars
+            ? schema
+            : Infrastructure.OutputTruncator.HeadTail(schema, SchemaMaxChars, headRatio: 0.5,
+                errorBoost: false, hint: "；参数定义过长时可直接调用，按服务端返回的校验错误补参数");
 
     private AIFunction? FindTool(string tool) =>
         _connections.SelectMany(c => c.Tools)

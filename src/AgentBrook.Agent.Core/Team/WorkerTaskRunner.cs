@@ -145,11 +145,9 @@ public sealed class WorkerTaskRunner
     private string Finalize(string raw)
     {
         var text = _restore?.Invoke(raw) ?? raw;   // 脱敏标记还原（结果会回注主回合）
-        if (text.Length > _maxResultChars)
-        {
-            text = text[.._maxResultChars] + "\n…（子代理结论过长已截断，完整成果见其工作目录）";
-        }
-        return text;
+        // 保头保尾（结论与未尽事项在末尾），不做诊断补采
+        return Infrastructure.OutputTruncator.HeadTail(text, _maxResultChars, headRatio: 0.6,
+            errorBoost: false, hint: "；完整成果见其工作目录");
     }
 
     private static string TruncateForPreview(string? s, int max = 200)

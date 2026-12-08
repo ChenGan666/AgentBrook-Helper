@@ -77,6 +77,7 @@ public partial class App : Application
 
             AssistantIdentity.Load();
             Controller = new AssistantController();
+            WorkspaceVersionGc.Init(Controller);   // 版本快照回收：启动终态后在后台跑一次（独立模块，见 Core/WorkspaceVersionGc.cs）
             A2A = new A2AExtensionHost(Controller);
             desktop.Exit += async (_, _) =>
             {

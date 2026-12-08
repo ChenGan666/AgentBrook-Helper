@@ -215,8 +215,19 @@ public sealed class ArtifactCollector
         return !ExcludedTopDirs.Contains(top.ToLowerInvariant());
     }
 
+    /// <summary>规则猜测会给出的全部泛称：register_artifact 的 description 写成这些等于没写（doc/Capability/01 §6.4）。</summary>
+    internal static readonly HashSet<string> GenericDescriptions = new(StringComparer.Ordinal)
+    {
+        "文档", "数据表格", "演示文稿", "PDF 文档", "文本文档", "图片", "视频", "音频", "压缩包",
+        "网页文件", "结构化数据", "代码/脚本", "可执行程序", "任务产出文件",
+    };
+
+    /// <summary>描述是否只是规则会给出的泛称（"图片""文档""任务产出文件"…）。</summary>
+    internal static bool IsGenericDescription(string description) =>
+        GenericDescriptions.Contains(description.Trim(), StringComparer.OrdinalIgnoreCase);
+
     /// <summary>规则化短描述（无 LLM）：扩展名语义 + 文件名。</summary>
-    private static string GuessDescription(string name, string ext) => ext switch
+    internal static string GuessDescription(string name, string ext) => ext switch
     {
         "docx" or "doc" or "odt" or "rtf" => "文档",
         "xlsx" or "xls" or "csv" => "数据表格",

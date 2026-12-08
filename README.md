@@ -63,7 +63,7 @@ When the main agent finishes a task, a **local offline text-to-speech** engine r
 
 ### A full runtime behind it
 
-The bubble opens onto an agent that remembers. Markdown memory files under `workspace/memory/` are injected into context on every turn, and the model can write to them. Skills load progressively from `SKILL.md` files — and the agent can author new skills from workflows it has actually verified. MCP servers are wired in over stdio. Projects let it split a goal across worker agents with their own workspaces and a message bus.
+The bubble opens onto an agent that remembers. Markdown memory files under `workspace/memory/` are injected into context on every turn — pinned and recent entries in full, older ones as title-only lines; when it needs the details, the model pulls an entry back by keyword with `memory_search`, and when it learns something worth keeping it pins the entry in place with `memory_pin`. The model can write to them too, and overwrites are backed up first. Skills load progressively from `SKILL.md` files — and the agent can author new skills from workflows it has actually verified. MCP servers are wired in over stdio. Projects let it split a goal across worker agents with their own workspaces and a message bus.
 
 On the model side, any OpenAI-compatible endpoint plugs straight in, and multi-provider, multi-key configurations hot-swap at runtime; a protocol-family mechanism (openai / anthropic / zhipu / minimax / compshare / custom) makes non-OpenAI dialects nearly zero-adaptation.
 
@@ -83,9 +83,13 @@ A 🎬 Multimedia dropdown sits next to the model selector, listing the image an
 
 ### Task artifacts: deliverables you can click
 
-When a turn produces files, the assistant's final reply ends with an artifacts card — the task workspace directory plus the final deliverables list, each entry one click from opening. The agent registers deliverables with `register_artifact` (path + one-line purpose); links produced by `media_generate` are registered automatically. Artifacts persist with the session, so replaying past turns restores their cards — and even a mid-turn failure keeps whatever was already produced. Deliverables live in the task directory's `deliverables/` folder (`tasks/<date>-<task>/`), kept apart from intermediate files and logs.
+When a turn produces files, the assistant's final reply ends with an artifacts card — the task workspace directory plus the final deliverables list, each entry one click from opening. The agent registers deliverables with `register_artifact` (path + a one-line purpose that says what the file actually is — blank or type-only descriptions like "document" or "image" are rejected); links produced by `media_generate` are registered automatically. Artifacts persist with the session, so replaying past turns restores their cards — and even a mid-turn failure keeps whatever was already produced. Deliverables live in the task directory's `deliverables/` folder (`tasks/<date>-<task>/`), kept apart from intermediate files and logs; after writing a file there, the agent is nudged to register it.
 
 To survey everything a session has produced, click the artifacts icon in the main window's top bar and an independent panel slides out on the right: deliverables from the whole session grouped by task directory (early turns included, newest task first, each group collapsible), every file shown with a type icon and a "type · size" label. Click a file to open it with the system default app, or a directory row to open its folder. The panel layers behind the main window's right edge, follows it while you move or resize, and never squeezes the conversation; it refreshes itself on session switches and new deliverables.
+
+### Vision check: the agent looks at images itself
+
+Screenshots, renders, long charts — no more guessing. `vision_check` hands one image (png / jpg / webp / gif and similar, up to 20 MB) to your current chat model (or a vision-capable model named by `Agent:VisionModel` in appsettings) and asks a question: "is this the admin UI or the phone app?", "does the render match what we expected?" The image goes only to the vision model (i.e. to your configured model provider) and never enters the conversation context — just the text answer comes back. The nudge lands where the action happens: reading an image file tells the agent to use `vision_check` instead, and writing into `deliverables/` reminds it to register the artifact. If the current model explicitly declares no image input, `vision_check` sends nothing and says so, suggesting a model switch.
 
 ### Privacy masking: sensitive data never leaves your machine (optional plugin)
 
@@ -93,7 +97,7 @@ Before anything is sent to the LLM, real names, organizations, phone numbers, ad
 
 ### Nothing runs without you
 
-Shell commands, skill installation, MCP server registration and worker spawning all pause for an approval card. The card leads with a plain-language summary of what is about to happen; the raw command sits folded underneath. You can approve, reject with a reason — which goes back to the model so it can replan — or grant full access for the session, which resets on restart. High-risk actions in remote collaboration turns come back to your machine for approval too, and quitting or shutting down mid-turn is intercepted and announced, so a running turn is never cut in half.
+Shell commands, skill installation, MCP server registration, worker spawning, and granting a delegated sub-task the ability to run commands or call MCP servers all pause for an approval card. The card leads with a plain-language summary of what is about to happen; the raw command sits folded underneath. You can approve, reject with a reason — which goes back to the model so it can replan — or grant full access for the session, which resets on restart. High-risk actions in remote collaboration turns come back to your machine for approval too, and quitting or shutting down mid-turn is intercepted and announced, so a running turn is never cut in half.
 
 ### Interrupt, queue, and switch sessions anytime
 
@@ -105,13 +109,23 @@ A turn used to end the moment the model stopped talking: a flash-tier model woul
 
 Guards keep it from spinning: at most 3 continuations per turn, no continuation when the same closing text repeats verbatim (the model made no progress), and no continuation when the answer is a question back to you, an explicit completion ("done", "all green", "please paste the token"), or advice about what *you* can do next. Continuation prompts live in the model's context only — they never reach the transcript, so replays, exports and IM projections show no fake user messages.
 
+A **semantic recheck** now sits in front of the gate: when the regex flags a closing line that reads like a plan, the model is first asked for a quick verdict on whether the work is actually done — done means no continuation, not done means it keeps going. The recheck has a 5-second ceiling; on timeout or error the regex verdict stands. Tune it with `Agent:AutoContinueMode` in appsettings: `smart` (default, recheck on) / `on` (regex only) / `off` (no auto-continue).
+
 ### On-demand context loading
 
-The fixed token cost is deliberately kept low: MCP tool JSON Schemas are not loaded wholesale — the master index lists one line per tool, and the model calls them via `mcp_call` / inspects them via `mcp_tool_help` on demand. Heavy subtasks (research, long reports, bulk filing) can be delegated to a sub-agent with its own isolated context via `delegate_task`; only the conclusion returns to the main conversation. Sub-agents and session summarization run on the lightest model in your model list (tiered routing, configurable in appsettings). When history exceeds budget, older turns are condensed into a rolling summary injected at the head while the raw text is archived to files — and that happens **before** any trimming, at every round boundary and save point, so early context (your original request included) is never silently dropped. Long sessions and restarts stay lean without losing the thread.
+The fixed token cost is deliberately kept low: MCP tool JSON Schemas are not loaded wholesale — the master index lists one line per tool, and the model calls them via `mcp_call` / inspects them via `mcp_tool_help` on demand. Heavy subtasks (research, long reports, bulk filing) can be delegated to a sub-agent with its own isolated context via `delegate_task`; only the conclusion returns to the main conversation. If the sub-task needs to run commands or call MCP servers, the assistant asks you first (`capabilities`); nothing is granted until you approve, and a declined grant means the delegation is not made — the assistant must re-delegate with file tools only or take another route. Sub-agents and session summarization run on the lightest model in your model list (tiered routing, configurable in appsettings). When history exceeds budget, older turns are condensed into a rolling summary injected at the head while the raw text is archived to files — and that happens **before** any trimming, at every round boundary and save point, so early context (your original request included) is never silently dropped. Long sessions and restarts stay lean without losing the thread.
+
+Long output no longer swallows the conclusion. When `run_command` output exceeds the limit, both the head and the tail are kept — build results, errors and tracebacks live at the tail — and the omitted middle contributes its error lines, listed first, with same-class warnings collapsed into one counted entry. `tail_lines` keeps only the last N lines and `grep` keeps only matching lines, so reading a build log costs far less context. `read_file` pages through large files with `offset` and refuses text files over 32 MB with a hint to use a command instead. Old tool results in the history are folded into placeholders that carry an archive path, retrievable with `read_file` when needed.
 
 ### MCP management: tool servers in one pane
 
 Settings → Capabilities & Extensions → MCP Management gathers every configured MCP server into one page: each row shows the launch command plus a status dot — **green = connected (with tool count)**, gray = disabled, red = enabled but not connected. Toggle to enable/disable, button to uninstall; changes apply when Helper restarts (MCP connections are established at startup). Entries from the app-level config (appsettings.json) are safely enabled/disabled/removed through user-level overrides — the app config file itself is never touched — and an uninstalled server can always be re-added by the agent via `mcp_add_server`. MCP servers the agent adds in conversation (`mcp_add_server`) show up on this page too.
+
+### Workspace usage: see what takes space, old snapshots reclaimed automatically
+
+Settings → System → Workspace Usage lays out where the space goes: four lines for sessions / tasks / archives / memory, plus any other top-level folder over 50 MB, and anything over 500 MB is highlighted. Counting runs in the background and never blocks the UI.
+
+Both cleanup actions take two clicks to confirm. **Old version snapshots**: every save of a versioned session leaves an immutable snapshot, and they were never reclaimed before — preview the reclaimable space first, then click twice to reclaim; the latest 10 versions per session are kept (`Agent:SessionVersionKeep`), versions referenced by an unfinished commit are never deleted, and a session in the middle of a turn is skipped outright. Helper also reclaims once in the background after startup, so expect the workspace to shrink noticeably the first time you launch a new version. **Intermediate files**: task folders whose deliverables haven't changed for 30 days are listed here; after confirmation only what sits outside `deliverables/` (scripts, logs, intermediate files) is deleted — the deliverables themselves stay untouched.
 
 ### IM connections: Telegram and WeChat in your pocket
 
@@ -256,7 +270,11 @@ cd src/AgentBrook.Agent && dotnet run
     "WorkerResultMaxChars": 6000,         // truncation for results returned to the main agent
     "WorkerApprovalMode": "ask",          // ask = escalate each sensitive call; deny = fail closed
     "WorkerMaxRounds": 12,                // max approval rounds per worker task
-    "WorkerCompactChars": 60000           // worker session compaction threshold (0 = off)
+    "WorkerCompactChars": 60000,          // worker session compaction threshold (0 = off)
+    "VisionModel": null,                  // model used by vision_check; null = the current chat model
+    "SummaryMaxChars": 4000,              // character cap for the rolling summary
+    "AutoContinueMode": "smart",          // smart = semantic recheck before continuing; on = regex only; off = no auto-continue
+    "SessionVersionKeep": 10              // version snapshots kept per session; older ones are reclaimed in the background after startup
   },
   "MCP": { "Servers": [ /* filesystem enabled; fetch and github as examples. Enable/disable/uninstall from Settings → Capabilities & Extensions → MCP Management (writes overrides/tombstones to workspace/mcp-user.json; applies when Helper restarts) */ ] },
   "Token": {
@@ -277,24 +295,28 @@ Runtime state is generated automatically and stays out of version control:
 | `workspace/voice/voice-log.txt` | Voice input diagnostic log (capture sizes, engine, failure codes; never audio content) |
 | `workspace/models/asr/` | Local speech-recognition model files (downloaded from the plugin server, SHA-256 verified) |
 | `workspace/models/tts/`, `workspace/voice/tts-log.txt` | Voice-announce model files (SHA-256 verified) and announce diagnostic log (synth/play timings and error codes; never the spoken text) |
+| `workspace/.ctx-archive/` | Archive: tool results older than two user turns are folded into placeholders that carry a path, and the early conversation trimmed away during compaction is stored here too (one folder per session, retrievable with `read_file`; removed when the session is deleted) |
+| `workspace/memory/archive/` | Automatic backups taken before `memory_write` overwrites a memory file (latest 20 per file) |
 | `workspace/settings.json` | Assistant name, bubble icon, language, custom prompt |
 | `workspace/im/config.json` | IM channels and authorization mode (`InteractionMode`: `chat` default / `auto` auto-approve) |
 | `workspace/memory/`, `skills/`, `attachments/`, `projects/` | Memory, skills, attachments, team projects (`projects/<date>-<id>/` holds `workers/<name>/` with its own memory and `session.json`, plus `shared/`, `messages/` bus and `audit.log`) |
 
 ## Built-in tools
 
-Around 64 tools ship with the core, grouped by surface:
+Around 67 tools ship with the core, grouped by surface:
 
 | Surface | Tools |
 |---|---|
-| **Files** | `list_dir` `read_file` `write_file` `append_file` — all sandboxed to the workspace |
-| **Shell** | `run_command` — timeout, output truncation, refusal of destructive patterns, approval-gated |
-| **Memory** | `memory_read` `memory_write` `memory_append` |
+| **Files** | `list_dir` `read_file` `write_file` `append_file` — all sandboxed to the workspace; `read_file` pages with `offset` and refuses text files over 32 MB |
+| **Shell** | `run_command` — timeout, output truncation (head and tail kept, error lines first), `tail_lines` / `grep` filters, refusal of destructive patterns, approval-gated |
+| **Memory** | `memory_read` `memory_write` `memory_append` `memory_search` `memory_pin` — pinned and recent entries injected in full, the rest title-only and searchable |
+| **Delegation** | `delegate_task` — hands a sub-task to a sub-agent with its own isolated context and returns only the conclusion; `capabilities` can request shell or MCP access (needs your approval) |
 | **Skills** | `list_skills` `load_skill` `create_skill` `install_skill` `skill_market` |
 | **MCP** | `mcp_list_servers` `mcp_add_server` `mcp_call` `mcp_tool_help` — plus every tool the configured servers expose |
 | **Team** | `start_project` `spawn_worker` `assign_task` `wait_workers` `list_tasks` `pause_worker` `resume_worker` `stop_worker` `close_project` `project_report` `send_to_worker` `broadcast_to_workers` `list_workers` `read_shared` (workers' own `send_message`/`check_messages`) — background-parallel crews with pause/resume/stop, escalation approvals routed to you, and per-worker result files |
 | **Media** | `media_generate` — image/video/audio generation through the selected media model (async task submit + polling; cross-model calls need approval) |
-| **Artifacts** | `register_artifact` — register a deliverable (path + purpose) for the artifacts card shown under the final reply |
+| **Artifacts** | `register_artifact` — register a deliverable (path + a specific purpose; generic descriptions are rejected) for the artifacts card shown under the final reply |
+| **Vision** | `vision_check` — hand one image to the current chat model (or `Agent:VisionModel`) and get an answer to a question about it |
 | **Interaction** | `ask_user` — suspends the turn for a real answer |
 | **A2A** | `a2a_status` `a2a_list_peers` `a2a_pair` `a2a_send_message` `a2a_send_all` `a2a_send_file` `a2a_create_group` `a2a_group_send` `a2a_group_rename` `a2a_list_groups` `a2a_report_daily_sales` — LAN discovery, pairing, messaging, files, groups and business scenarios |
 
@@ -326,12 +348,13 @@ AgentBrook-Helper/
     │   ├── BrookAgent.cs            ← event-driven agent; RunAsync yields BrookEvent
     │   ├── IBrookInteraction.cs     ← HITL abstraction (approval / ask_user)
     │   ├── Infrastructure/          ← workspace sandbox, agent factory, provider settings,
-    │   │                              artifact collector, workspace temp cleaner
+    │   │                              artifact collector, workspace temp cleaner, long-output
+    │   │                              truncation & streaming capture, workspace usage scan
     │   ├── Memory/  Skills/  Tools/  Team/  Mcp/  Configuration/
     ├── AgentBrook.Agent/            ← console host (REPL)
     ├── AgentBrook.A2A.Core/         ← A2A protocol core (Peer/Group sessions, events, identity)
     ├── AgentBrook.A2A.Transport/    ← A2A transport (signing, pairing, discovery, group sync)
-    ├── AgentBrook.Runtime/          ← versioned session commits (CURRENT/revision CAS), blob store, recovery
+    ├── AgentBrook.Runtime/          ← versioned session commits (CURRENT/revision CAS), blob store, recovery, old-snapshot reclamation
     ├── AgentBrook.Runtime.Abstractions/ ← commit/recovery/blob/execution contracts
     ├── AgentBrook.Messaging/        ← IM domain: inbox/outbox (idempotent), routes, delivery state machine
     ├── AgentBrook.Messaging.Abstractions/ ← channel/sink/delivery contracts
@@ -348,13 +371,15 @@ AgentBrook-Helper/
         ├── Core/                    ← controllers & A2A glue: AssistantController (shared by bubble
         │                              and window), A2AExtensionController (groups/discovery/compression/
         │                              update), GroupAutoTalkProcessor (anti-loop gates), A2AAgentTools,
-        │                              A2ARemoteMessageProcessor, LocalApiServer
+        │                              A2ARemoteMessageProcessor, LocalApiServer,
+        │                              WorkspaceVersionGc (old-snapshot reclaim after startup)
         ├── Core/Voice/              ← voice pipeline: MicRecorder (AVAudioEngine/WASAPI capture),
         │                              VoiceInput (gating/transcription/draft merge), AudioFrontend, AsrService
         ├── Windows/                 ← every window: BubbleWindow (split into partials: dock/
         │                              hit-test/orbit/peer ring/plugins/positioning/toast/visual/voice),
         │                              MainWindow (stream/@-mentions/approval cards/hold-to-talk),
-        │                              ModelSettingsWindow, OnboardingWindow, A2ASessionWindow,
+        │                              ModelSettingsWindow, SettingsWindow (settings, incl. Workspace Usage),
+        │                              OnboardingWindow, A2ASessionWindow,
         │                              AvatarMakerWindow, WindowBase
         ├── Views/                   ← conversation controls: MarkdownView (hand-written renderer),
         │                              MediaBlock, InteractionCard, ArtifactPanel (per-turn deliverables),

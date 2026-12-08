@@ -270,6 +270,12 @@ public sealed class BrookAgent : IAsyncDisposable
         Console.Error.WriteLine($"[init] {DateTime.Now:HH:mm:ss.fff} mcp done ({mcpConnections.Count})");
 
         var memory = new MarkdownMemoryProvider(workspace.MemoryDir, config.Agent.MaxMemoryChars, config.Agent.MemoryInjectMode);
+        {
+            // 启动即报告注入规模：记忆只注入了一部分时，从这里能看出全文与仅标题各多少
+            var stats = memory.Build();
+            Console.Error.WriteLine(
+                $"[init] 记忆注入：全文 {stats.Full} 条 / 仅索引 {stats.TitleOnly} 条（注入块 {stats.Text.Length:N0} 字符）");
+        }
 
         // 模型路由：子Agent/摘要等辅助角色用清单中的轻量模型（分级用模，降本提速）
         var router = new ModelRouter(config, () => providers.Active ?? activeProvider, pluginDecorate);
@@ -294,10 +300,23 @@ public sealed class BrookAgent : IAsyncDisposable
             () => brookRef!._router.Resolve(ModelRouter.RoleSubAgent, brookRef!._chatClient),
             mediaTools,
             restore: t => brookRef!.PluginManager?.RestoreDisplayText(t) ?? t,   // 子 Agent 结论文本回主回合前还原
-            onEvent: e => brookRef?.RaiseWorkerActivity(e));   // 子 Agent 过程事件进执行面板（署名 delegate）
+            onEvent: e => brookRef?.RaiseWorkerActivity(e),   // 子 Agent 过程事件进执行面板（署名 delegate）
+            config, interaction, mcpConnections);   // 能力申请（shell / MCP）走与 spawn_worker 相同的天花板与审批
 
         var fileTools = new FileTools(workspace, config.Agent.MaxToolOutputChars,
-            onWrite: path => artifactCollector.OnFileWritten(path));
+            onWrite: path => artifactCollector.OnFileWritten(path),
+            // 交付目录的判定留在这里，FileTools 本身不认识 deliverables（doc/Capability/01 §6.3）
+            writtenNote: path => IsDeliverablePath(workspace.Root, path)
+                ? "交付文件请调用 register_artifact 登记并写明用途（description 写这个文件具体是什么）。"
+                : null,
+            imageHint: FileTools.VisionImageHint);
+        var visionTools = new Tools.VisionTools(
+            workspace,
+            // 模型解析：Agent:VisionModel → 不在清单或未配置则用当前对话模型（不回退到清单首个）
+            resolveVision: () => brookRef!._router.ResolveVision(brookRef!._chatClient, log),
+            restoreText: t => brookRef!.PluginManager?.RestoreDisplayText(t) ?? t,
+            inputTypesOf: model => (brookRef!._providers.Active ?? brookRef!._activeProvider).ModelInputTypes.GetValueOrDefault(model),
+            log: log);
         var shellTools = new ShellTools(workspace, config.Agent.ShellTimeoutSeconds, config.Agent.MaxToolOutputChars);
         var memoryTools = new MemoryTools(workspace, memory);
         var skillStore = new SkillStore(workspace.SkillsDir, workspace.Root);
@@ -340,7 +359,8 @@ public sealed class BrookAgent : IAsyncDisposable
             hasPendingSteering: () => brookRef is not null && !brookRef._steeringQueue.IsEmpty,
             workerEvent: e => brookRef?.RaiseWorkerActivity(e),
             restore: t => brookRef!.PluginManager?.RestoreDisplayText(t) ?? t,
-            summarize: (text, ct) => brookRef!.SummarizeWorkerTextAsync(text, ct));
+            summarize: (text, ct) => brookRef!.SummarizeWorkerTextAsync(text, ct),
+            imageHint: FileTools.VisionImageHint);
 
         var teamInstructions = """
 
@@ -353,7 +373,7 @@ public sealed class BrookAgent : IAsyncDisposable
         var delegateInstructions = """
 
             # 子Agent 委派（上下文隔离）
-            复杂子任务（文献调研、多文件梳理、长报告、批量整理）用 delegate_task 委派子Agent独立完成：中间工具输出隔离在子Agent上下文，只有最终结论回到本对话。委派的任务描述必须自包含。简单任务（一两次工具调用）直接自己做，不要委派。
+            复杂子任务（文献调研、多文件梳理、长报告、批量整理）用 delegate_task 委派子Agent独立完成：中间工具输出隔离在子Agent上下文，只有最终结论回到本对话。委派的任务描述必须自包含。简单任务（一两次工具调用）直接自己做，不要委派。子任务需要执行命令时可以申请 capabilities（如 ["shell"]），会先请用户批准。
             """;
 
         var toolCatalog = new List<ToolInfo>();
@@ -367,6 +387,9 @@ public sealed class BrookAgent : IAsyncDisposable
             AIFunctionFactory.Create(memoryTools.memory_read),
             AIFunctionFactory.Create(memoryTools.memory_write),
             AIFunctionFactory.Create(memoryTools.memory_append),
+            // 记忆检索与置顶（doc/Capability/01 §4.5）：注入块里只有标题的条目用 memory_search 取全文
+            AIFunctionFactory.Create(memoryTools.memory_search),
+            AIFunctionFactory.Create(memoryTools.memory_pin),
             AIFunctionFactory.Create(skillTools.list_skills),
             AIFunctionFactory.Create(skillTools.load_skill),
             AIFunctionFactory.Create(skillTools.create_skill),
@@ -376,7 +399,7 @@ public sealed class BrookAgent : IAsyncDisposable
             // 任务清单（模型自管理，无需审批）
             AIFunctionFactory.Create(todoTools.todo_write),
             AIFunctionFactory.Create(todoTools.todo_list),
-            // 子Agent 委派（轻量，无需审批：子Agent 只有工作区文件工具）
+            // 子Agent 委派（默认只有工作区文件工具与清单，无需审批；申请 shell / MCP 能力时先请用户批准）
             AIFunctionFactory.Create(subAgentTools.delegate_task),
             // 项目团队（派生与协作）
             AIFunctionFactory.Create(teamTools.start_project),
@@ -401,6 +424,8 @@ public sealed class BrookAgent : IAsyncDisposable
             AIFunctionFactory.Create(mediaTools.media_generate),
             // 任务产物登记（最终交付文件入 deliverables/ 后调用，生成产物展示区数据）
             AIFunctionFactory.Create(new Tools.ArtifactTools(workspace, artifactCollector).register_artifact),
+            // 视觉验收（doc/Capability/01 §6.2）：只挂主 Agent——图片走旁路调用，不进对话上下文
+            AIFunctionFactory.Create(visionTools.vision_check),
         };
         toolCatalog.AddRange(tools.Select(t => new ToolInfo(t.Name, "内置")));
 
@@ -510,11 +535,32 @@ public sealed class BrookAgent : IAsyncDisposable
 
     /// <summary>内置工具分组概览（主索引用）。</summary>
     private static string BuiltinToolOverview =>
-        "- 文件：list_dir / read_file / write_file / append_file（工作区沙箱）\n" +
-        "- 命令：run_command（shell，需审批）\n" +
-        "- 记忆：memory_read / memory_write / memory_append\n" +
+        "- 文件：list_dir / read_file（分段 offset）/ write_file / append_file（工作区沙箱）\n" +
+        "- 命令：run_command（shell，需审批；大输出用 tail_lines / grep）\n" +
+        "- 记忆：memory_read / memory_search / memory_pin / memory_write / memory_append\n" +
+        "- 视觉：vision_check（把图片交给视觉模型提问，交付前核对截图与渲染图）；产物：register_artifact / todo_write\n" +
         "- 技能：list_skills / load_skill / create_skill / install_skill / skill_market\n" +
         "- 交互：ask_user；委派：delegate_task；团队：start_project / spawn_worker / assign_task 等；MCP 管理：mcp_add_server / mcp_list_servers；MCP 调度：mcp_call / mcp_tool_help";
+
+    /// <summary>路径是否落在某个 deliverables/ 目录下（任务目录的交付区，大小写不敏感）。</summary>
+    internal static bool IsDeliverablePath(string workspaceRoot, string absolutePath)
+    {
+        string rel;
+        try
+        {
+            rel = Path.GetRelativePath(workspaceRoot, absolutePath);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+        if (rel == ".." || rel.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(rel))
+        {
+            return false;
+        }
+        return rel.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            .Any(seg => string.Equals(seg, "deliverables", StringComparison.OrdinalIgnoreCase));
+    }
 
     private static long SafeSchemaLength(AIFunction f)
     {
@@ -661,6 +707,18 @@ public sealed class BrookAgent : IAsyncDisposable
 
     /// <summary>自动续跑注记前缀：只给模型看，转写/回放整条丢弃（否则 UI 会冒出假用户气泡）。</summary>
     private const string AutoContinueNotePrefix = "[系统自动续跑：上一轮你只输出了文字、没有继续执行任务，以下是系统代发的续跑指令]";
+
+    /// <summary>
+    /// 收尾复核（旁路调用）的独立超时：到期按"无法判定"处理，沿用正则结论。
+    /// 与回合的取消令牌联动——用户取消时立即返回，不被这次复核拖住。
+    /// </summary>
+    internal TimeSpan CompletionJudgeTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    private bool AutoContinueEnabled =>
+        !string.Equals(_config.Agent.AutoContinueMode, "off", StringComparison.OrdinalIgnoreCase);
+
+    private bool SemanticRecheckEnabled =>
+        string.Equals(_config.Agent.AutoContinueMode, "smart", StringComparison.OrdinalIgnoreCase);
 
     private int _autoContinues;          // 本回合已自动续跑次数（回合开始归零）
     private string _autoContinueFrom = "";   // 上一次触发续跑的收尾文字（原地重复=无进展，不再续跑）
@@ -1625,8 +1683,16 @@ public sealed class BrookAgent : IAsyncDisposable
                 var incomplete = DetectIncomplete(TurnAnswer);
                 var repeated = !string.IsNullOrWhiteSpace(TurnAnswer)
                                && string.Equals(TurnAnswer, _autoContinueFrom, StringComparison.Ordinal);
-                if (incomplete is not null && _autoContinues < MaxAutoContinues && !repeated)
+                if (incomplete is not null && AutoContinueEnabled && _autoContinues < MaxAutoContinues && !repeated)
                 {
+                    // 语义复核（doc/Capability/01 §7.2）：正则只是初筛。"计划句"是软信号——已完成的汇报里
+                    // "已全部改完，现在可以重新测试"这类句子也会命中；smart 模式下先问一次轻量模型。
+                    // 顺序：先过额度与原地重复（额度用尽时不白调模型），再复核；空回答 / 清单未完成是硬信号不复核。
+                    if (incomplete == "plan" && SemanticRecheckEnabled
+                        && await RecheckCompletionAsync(TurnAnswer, cancellationToken))
+                    {
+                        break;
+                    }
                     _autoContinues++;
                     _autoContinueFrom = TurnAnswer;
                     Console.Error.WriteLine($"[turn] ⏩ 自动续跑 {_autoContinues}/{MaxAutoContinues}：{incomplete}");
@@ -1834,6 +1900,80 @@ public sealed class BrookAgent : IAsyncDisposable
         return !DoneMarkerRegex.IsMatch(tail);
     }
 
+    // ───────────────────── 收尾语义复核：正则初筛之后的第二道判断 ─────────────────────
+
+    /// <summary>复核提示词的角色名（测试夹具据此识别旁路调用）。</summary>
+    internal const string CompletionJudgeMarker = "回合收尾判定器";
+
+    /// <summary>
+    /// 只问一件事。补一句判据：面向用户的建议（"现在可以…""接下来你可以…"）算已完成，
+    /// 免得把正常收尾又判成"还要做"。
+    /// </summary>
+    internal static string CompletionJudgePrompt { get; } =
+        "你是回合收尾判定器。判断「助手这条回复的结尾」是在宣告接下来还要做某事，还是在汇报已完成 / 给用户建议或提问。" +
+        "已完成的工作汇报里常带「现在可以重新测试」「接下来你可以…」这类给用户的建议，这算已完成；" +
+        "只有助手自己说它接下来要继续做某事、而这一轮并没有做，才算未完成。" +
+        "只输出 DONE（已完成 / 在给建议或提问）或 PLAN（助手自己还要继续做）这一个词，英文大写，不要输出其他内容。";
+
+    /// <summary>复核的输入：回复的末尾 600 字符（收尾判断只看结尾）。</summary>
+    internal static string CompletionJudgeInput(string answer)
+    {
+        var text = (answer ?? "").Trim();
+        return "助手这条回复的结尾：\n" + (text.Length > 600 ? text[^600..] : text);
+    }
+
+    /// <summary>
+    /// 解析复核结论：取**最后一次**出现的 DONE / PLAN（推理模型可能先输出一段 reasoning）。
+    /// 中文同义说法同样认（已完成 / 未完成）：提示词是中文，离线评测里有模型直接用中文回答，
+    /// 不认的话这批复核全部作废、退回正则结论。两个都没有 → null（无法判定）。
+    /// </summary>
+    internal static string? ParseCompletionVerdict(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+        var lastDone = LastIndexOfAny(text, "DONE", "已完成");
+        var lastPlan = LastIndexOfAny(text, "PLAN", "未完成");
+        if (lastDone < 0 && lastPlan < 0)
+        {
+            return null;
+        }
+        return lastDone > lastPlan ? "DONE" : "PLAN";
+    }
+
+    private static int LastIndexOfAny(string text, params string[] words) =>
+        words.Max(w => text.LastIndexOf(w, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// 收尾语义复核：返回 true = 判定已完成（放行）；false = 判定未完成，或复核失败 / 超时 / 无法解析
+    /// （兜底沿用正则结论续跑，设计 §14 决策 1）。结论只写运行日志。
+    /// </summary>
+    private async Task<bool> RecheckCompletionAsync(string answer, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(CompletionJudgeTimeout);
+            var text = await QuickCompleteAsync(CompletionJudgePrompt, CompletionJudgeInput(answer), cts.Token);
+            var verdict = ParseCompletionVerdict(text);
+            Console.Error.WriteLine(verdict is null
+                ? $"[turn] 收尾复核：无法解析（{TruncateForPreview(text) ?? "空"}）→ 按正则结论续跑"
+                : $"[turn] 收尾复核：{verdict} → {(verdict == "DONE" ? "放行（正则初筛为计划句）" : "续跑")}");
+            return verdict == "DONE";
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            Console.Error.WriteLine($"[turn] 收尾复核超时（{CompletionJudgeTimeout.TotalSeconds:F0} 秒）→ 按正则结论续跑");
+            return false;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Console.Error.WriteLine($"[turn] 收尾复核失败（{ex.GetType().Name}: {ex.Message}）→ 按正则结论续跑");
+            return false;
+        }
+    }
+
     /// <summary>取最后一句（按句末标点/换行切分），过长时截取尾部窗口。</summary>
     private static string LastSentence(string text)
     {
@@ -1923,7 +2063,9 @@ public sealed class BrookAgent : IAsyncDisposable
     // 上下文预算：历史内容字符总量上限（≈11 万 token），超出即压缩/截断
     private const int MaxToolResultChars = 60_000;   // 单条工具结果在历史中的保留上限
     private const string SummaryTag = "【前情摘要】（更早的对话已压缩为以下要点）";
-    private const int SummaryMaxChars = 1_600;
+
+    /// <summary>滚动摘要的字符上限（配置项，默认 4,000；原为常量 1,600，会把排在最后的【待办】切掉）。</summary>
+    private int SummaryMaxChars => Math.Max(200, _config.Agent.SummaryMaxChars);
 
     private long ContextBudgetChars => _config.Agent.ContextBudgetChars;
 
@@ -1938,8 +2080,7 @@ public sealed class BrookAgent : IAsyncDisposable
                 TextContent tc => tc.Text?.Length ?? 0,
                 FunctionCallContent fc => 240 + JsonSerializer.Serialize(
                     fc.Arguments ?? new Dictionary<string, object?>()).Length,
-                FunctionResultContent fr => 120 + ((fr.Result as string)?.Length
-                    ?? JsonSerializer.Serialize(fr.Result ?? "").Length),
+                FunctionResultContent fr => 120 + (ResultText(fr)?.Length ?? 0),
                 _ => 32,
             };
         }
@@ -1964,7 +2105,7 @@ public sealed class BrookAgent : IAsyncDisposable
                 var archived = ArchiveToolResult($"transcript-{result.RemovedMessages}msg", dropped);
                 if (archived is not null)
                 {
-                    AddArchiveIndexEntry($"早期对话原文(前{result.RemovedMessages}条消息) → {archived}");
+                    AddArchiveIndexEntry($"早期对话提纲(前{result.RemovedMessages}条消息) → {archived}");
                 }
             }
             var summarized = await SummarizeDroppedAsync(_droppedTranscript, cancellationToken);
@@ -2033,10 +2174,14 @@ public sealed class BrookAgent : IAsyncDisposable
                 if (IsSummaryMessage(msg)) continue;
                 for (var i = 0; i < msg.Contents.Count; i++)
                 {
-                    if (msg.Contents[i] is FunctionResultContent frc && frc.Result is string txt && txt.Length > MaxToolResultChars)
+                    if (msg.Contents[i] is FunctionResultContent frc
+                        && ResultText(frc) is { Length: > MaxToolResultChars } txt)
                     {
-                        msg.Contents[i] = new FunctionResultContent(frc.CallId,
-                            txt[..MaxToolResultChars] + "\n…（超长结果已自动截断）");
+                        // 保头保尾 + 通用取回办法：这里只有结果文本，不知道原来调用的是哪个工具
+                        // （结果开头保留着工具自己的返回头，模型认得出是哪个工具）
+                        msg.Contents[i] = WithResult(frc,
+                            OutputTruncator.HeadTail(txt, MaxToolResultChars, headRatio: 0.5, errorBoost: true,
+                                hint: "；需要中间内容时重新调用原工具并分段——read_file / memory_read 用 offset，run_command 用 tail_lines 或 grep"));
                     }
                 }
             }
@@ -2095,6 +2240,8 @@ public sealed class BrookAgent : IAsyncDisposable
 
         // callId → 工具名：占位符中注明是哪个工具的结果（与 ToolCompleted 事件同一映射思路）
         var callNames = new Dictionary<string, string>(StringComparer.Ordinal);
+        // callId → 参数：档案索引条目要写出"读的是哪个文件 / 跑的哪条命令"（doc/Capability/01 §5.4）
+        var callArgs = new Dictionary<string, IDictionary<string, object?>?>(StringComparer.Ordinal);
         foreach (var m in history)
         {
             foreach (var c in m.Contents)
@@ -2102,6 +2249,7 @@ public sealed class BrookAgent : IAsyncDisposable
                 if (c is FunctionCallContent fc && !string.IsNullOrEmpty(fc.CallId))
                 {
                     callNames.TryAdd(fc.CallId, fc.Name);
+                    callArgs.TryAdd(fc.CallId, fc.Arguments);
                 }
             }
         }
@@ -2113,24 +2261,42 @@ public sealed class BrookAgent : IAsyncDisposable
             for (var j = 0; j < msg.Contents.Count; j++)
             {
                 if (msg.Contents[j] is FunctionResultContent frc
-                    && frc.Result is string txt
-                    && txt.Length > keepChars * 2)
+                    && IsFoldable(frc, callNames.GetValueOrDefault(frc.CallId ?? ""), keepChars))
                 {
+                    var txt = ResultText(frc)!;
                     var archived = ArchiveToolResult(frc.CallId ?? $"c{i}-{j}", txt);
                     if (archived is null)
                     {
                         continue;   // 存档失败则保留原文（宁可多耗 token 不丢信息）
                     }
                     callNames.TryGetValue(frc.CallId ?? "", out var tool);
+                    callArgs.TryGetValue(frc.CallId ?? "", out var args);
                     var preview = txt[..keepChars].Replace("\r", " ").Replace("\n", " ").Trim();
-                    msg.Contents[j] = new FunctionResultContent(frc.CallId ?? "",
+                    msg.Contents[j] = WithResult(frc,
                         $"[{tool ?? "工具"} 结果已折叠（原 {txt.Length:N0} 字符）｜摘要：{preview}…｜" +
                         $"完整内容已存档至 {archived}，需要原文时用 read_file 恢复]");
-                    AddArchiveIndexEntry($"{tool ?? "工具"} 结果({txt.Length:N0}字) → {archived}");
+                    AddArchiveIndexEntry($"{DescribeCallTarget(tool ?? "工具", args)} 结果({txt.Length:N0}字) → {archived}");
                 }
             }
         }
     }
+
+    /// <summary>
+    /// 这条工具结果要不要折叠：超过阈值、不是报错、不是用户的原话（ask_user 的回答不折叠）、
+    /// 也不是折叠占位符——占位符自带 keepChars 字符的预览，阈值调小时它自己也会超阈值，
+    /// 不排除的话每轮压缩都会把占位符再"折叠"一次（存档与索引条目成倍增长）。
+    /// </summary>
+    internal static bool IsFoldable(FunctionResultContent frc, string? tool, int keepChars) =>
+        frc.Exception is null && tool != "ask_user"
+        && ResultText(frc) is { } txt
+        && txt.Length > keepChars * 2
+        && !IsFoldPlaceholder(txt);
+
+    /// <summary>折叠占位符（<see cref="FoldAgedToolResults"/> 写入的形态）的识别。</summary>
+    internal static bool IsFoldPlaceholder(string text) =>
+        text.StartsWith('[')
+        && text.Contains(" 结果已折叠（原 ", StringComparison.Ordinal)
+        && text.EndsWith("，需要原文时用 read_file 恢复]", StringComparison.Ordinal);
 
     /// <summary>
     /// 大块重复工具结果去重：从最新往最旧扫描，结果文本完全相同的旧副本替换为指向新副本的短引用。
@@ -2146,12 +2312,14 @@ public sealed class BrookAgent : IAsyncDisposable
             for (var j = 0; j < msg.Contents.Count; j++)
             {
                 if (msg.Contents[j] is FunctionResultContent frc
-                    && frc.Result is string txt
-                    && txt.Length > Math.Max(80, _config.Agent.ToolResultFoldKeepChars) * 2)
+                    && frc.Exception is null
+                    && ResultText(frc) is { Length: > 160 } txt
+                    && txt.Length > Math.Max(80, _config.Agent.ToolResultFoldKeepChars) * 2
+                    && !IsFoldPlaceholder(txt))
                 {
                     if (seen.TryGetValue(txt, out var newerCallId))
                     {
-                        msg.Contents[j] = new FunctionResultContent(frc.CallId ?? "",
+                        msg.Contents[j] = WithResult(frc,
                             $"[结果与较新一次调用（{newerCallId}）完全相同，已去重]");
                     }
                     else
@@ -2181,12 +2349,15 @@ public sealed class BrookAgent : IAsyncDisposable
         {
             if (!string.IsNullOrEmpty(_sessionIndexFile) && File.Exists(_sessionIndexFile))
             {
-                _archiveIndex.AddRange(File.ReadAllLines(_sessionIndexFile)
-                    .Where(l => l.StartsWith("- ", StringComparison.Ordinal)));
+                _archiveIndex.AddRange(ParseArchiveIndex(File.ReadAllLines(_sessionIndexFile)));
             }
         }
         catch { }
     }
+
+    /// <summary>档案索引文件解析：每行一条"- …"条目；不是这个形态的行忽略（新旧格式的条目都是字符串行）。</summary>
+    internal static List<string> ParseArchiveIndex(IEnumerable<string> lines) =>
+        lines.Where(l => l.StartsWith("- ", StringComparison.Ordinal)).ToList();
 
     /// <summary>档案索引落盘（条目少，直接全量覆写）。空索引不建文件；已存在的空文件顺手清理。</summary>
     private void PersistArchiveIndex()
@@ -2234,41 +2405,163 @@ public sealed class BrookAgent : IAsyncDisposable
         }
     }
 
-    /// <summary>把将被裁掉的消息压成大纲文本（供摘要器浓缩；保留靠近当前的部分）。</summary>
-    private static string BuildTranscript(IList<ChatMessage> history, int count)
+    // 提纲保真上限（doc/Capability/01 §5.3）：用户原文 400 → 4,000，助手 2,000，调用参数 500，工具结果 400；
+    // 总长从"只留末尾 24K"改为"头尾各半、共 48K"——开头是用户最初的目标，结尾是最近的状态，两头都不能先丢
+    internal const int TranscriptUserMaxChars = 4_000;
+    internal const int TranscriptAssistantMaxChars = 2_000;
+    internal const int TranscriptCallArgsMaxChars = 500;
+    internal const int TranscriptResultMaxChars = 400;
+    internal const int TranscriptHalfChars = 24_000;
+
+    /// <summary>
+    /// 把将被裁掉的消息压成提纲（供摘要器浓缩，同时存档）。是有损的：逐字原文在 transcript.jsonl。
+    /// 以消息为粒度从头尾各累加到一半，不从一条消息中间切开；结果只取决于输入。
+    /// </summary>
+    internal static string BuildTranscript(IList<ChatMessage> history, int count)
     {
+        var n = Math.Min(count, history.Count);
+        if (n <= 0)
+        {
+            return "";
+        }
+        var lines = new string[n];
+        long total = 0;
+        for (var i = 0; i < n; i++)
+        {
+            lines[i] = MessageOutline(history[i]) + "\n";
+            total += lines[i].Length;
+        }
+        if (total <= 2L * TranscriptHalfChars)
+        {
+            return string.Concat(lines);
+        }
+        if (n == 1)
+        {
+            return ClipToLineBoundary(lines[0], 2 * TranscriptHalfChars);
+        }
+
+        var headEnd = 0;
+        long used = 0;
+        while (headEnd < n && used + lines[headEnd].Length <= TranscriptHalfChars)
+        {
+            used += lines[headEnd].Length;
+            headEnd++;
+        }
+        var tailStart = n;
+        used = 0;
+        while (tailStart > headEnd && used + lines[tailStart - 1].Length <= TranscriptHalfChars)
+        {
+            used += lines[tailStart - 1].Length;
+            tailStart--;
+        }
+        // 第一条 / 最后一条消息自身就超过一半：行内截断后保留，不让开头或结尾整条消失
+        if (headEnd == 0)
+        {
+            headEnd = 1;
+            lines[0] = ClipToLineBoundary(lines[0], TranscriptHalfChars) + "\n";
+        }
+        if (tailStart == n)
+        {
+            tailStart = n - 1;
+            lines[n - 1] = ClipToLineBoundary(lines[n - 1], TranscriptHalfChars) + "\n";
+        }
+
         var sb = new System.Text.StringBuilder();
-        for (var i = 0; i < count && i < history.Count; i++)
+        for (var i = 0; i < headEnd; i++)
         {
-            var m = history[i];
-            var role = m.Role == ChatRole.User ? "用户" : m.Role == ChatRole.Assistant ? "助手" : m.Role == ChatRole.Tool ? "工具" : "系统";
-            sb.Append($"[{role}] ");
-            foreach (var c in m.Contents)
+            sb.Append(lines[i]);
+        }
+        if (tailStart > headEnd)
+        {
+            sb.Append($"…（中间 {tailStart - headEnd} 条消息的提纲略）\n");
+        }
+        for (var i = tailStart; i < n; i++)
+        {
+            sb.Append(lines[i]);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>一条消息的提纲行：角色 + 各内容块的截断预览。</summary>
+    private static string MessageOutline(ChatMessage m)
+    {
+        var role = m.Role == ChatRole.User ? "用户" : m.Role == ChatRole.Assistant ? "助手" : m.Role == ChatRole.Tool ? "工具" : "系统";
+        var textMax = m.Role == ChatRole.User ? TranscriptUserMaxChars : TranscriptAssistantMaxChars;
+        var sb = new System.Text.StringBuilder($"[{role}] ");
+        foreach (var c in m.Contents)
+        {
+            switch (c)
             {
-                switch (c)
-                {
-                    case TextContent tc when !string.IsNullOrWhiteSpace(tc.Text):
-                        sb.Append(Preview(tc.Text, 400));
-                        break;
-                    case FunctionCallContent fc:
-                        sb.Append($"调用 {fc.Name}(").Append(Preview(JsonSerializer.Serialize(fc.Arguments ?? new Dictionary<string, object?>()), 160)).Append(')');
-                        break;
-                    case FunctionResultContent fr:
-                        sb.Append("结果:").Append(Preview(fr.Result as string ?? JsonSerializer.Serialize(fr.Result ?? ""), 200));
-                        break;
-                }
+                case TextContent tc when !string.IsNullOrWhiteSpace(tc.Text):
+                    sb.Append(Preview(tc.Text, textMax));
+                    break;
+                case FunctionCallContent fc:
+                    sb.Append($"调用 {fc.Name}(")
+                      .Append(Preview(JsonSerializer.Serialize(fc.Arguments ?? new Dictionary<string, object?>()), TranscriptCallArgsMaxChars))
+                      .Append(')');
+                    break;
+                case FunctionResultContent fr:
+                    sb.Append("结果:")
+                      .Append(Preview(ResultText(fr) ?? "", TranscriptResultMaxChars));
+                    break;
             }
-            sb.AppendLine();
         }
-        var s = sb.ToString();
-        if (s.Length > 24_000)
-        {
-            s = "…（更早部分略）\n" + s[^24_000..];
-        }
-        return s;
+        return sb.ToString();
 
         static string Preview(string? text, int max) =>
             string.IsNullOrWhiteSpace(text) ? "" : (text.Length > max ? text[..max] + "…" : text);
+    }
+
+    /// <summary>
+    /// 工具结果的文本形态。MAF 交给会话历史的消息经过 JSON 往返，<see cref="FunctionResultContent.Result"/>
+    /// 在这里是 <see cref="JsonElement"/>（字符串结果也是，ValueKind=String）：
+    /// 只认 string 的判断会全部落空——工具结果老化折叠、巨型结果封顶、重复结果去重自 1.0.143 上线起从未生效
+    /// （生产工作区 26 个存档全是对话提纲，没有一个是折叠的工具结果）。
+    /// </summary>
+    internal static string? ResultText(FunctionResultContent fr)
+    {
+        switch (fr.Result)
+        {
+            case null:
+                return null;
+            case string s:
+                return s;
+            case JsonElement { ValueKind: JsonValueKind.String } e:
+                return e.GetString();
+            case JsonElement e:
+                return e.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined
+                    ? null
+                    : e.GetRawText();
+            default:
+                return JsonSerializer.Serialize(fr.Result);
+        }
+    }
+
+    /// <summary>替换工具结果文本，保持 Result 的运行时类型不变（原值是 JsonElement 就仍写 JsonElement）。</summary>
+    internal static FunctionResultContent WithResult(FunctionResultContent fr, string text) =>
+        new(fr.CallId, fr.Result is JsonElement ? JsonSerializer.SerializeToElement(text) : text);
+
+    /// <summary>
+    /// 档案索引条目里的"这次调用操作的是什么"（doc/Capability/01 §5.4）：读的是哪个文件、跑的哪条命令。
+    /// 取不到对应参数时只给工具名。
+    /// </summary>
+    internal static string DescribeCallTarget(string tool, IDictionary<string, object?>? arguments)
+    {
+        string? Arg(string name) => arguments is not null
+                                    && arguments.TryGetValue(name, out var v) && v is not null ? v.ToString() : null;
+        var target = tool switch
+        {
+            "read_file" or "write_file" or "append_file" or "list_dir" => Arg("path"),
+            "load_skill" => Arg("name"),
+            "memory_read" or "memory_write" or "memory_append" => Arg("filename"),
+            "run_command" => Arg("command") is { } command
+                ? (command.Length > 80 ? command[..80] + "…" : command)
+                : null,
+            "mcp_call" => Arg("tool"),
+            "delegate_task" => Arg("task") is { } task ? (task.Length > 80 ? task[..80] + "…" : task) : null,
+            _ => null,
+        };
+        return target is null ? tool : $"{tool}({target.Replace('\n', ' ').Replace('\r', ' ')})";
     }
 
     /// <summary>用轻量模型把被裁掉的对话浓缩进滚动摘要；失败时保留旧摘要（不影响主流程）。</summary>
@@ -2288,8 +2581,9 @@ public sealed class BrookAgent : IAsyncDisposable
             var response = await client.GetResponseAsync(
             [
                 new ChatMessage(ChatRole.System, "你是对话摘要器。把「已有摘要」与「新裁掉的对话」合并为一份连贯的滚动摘要，供助手延续工作。" +
-                    "必须保留：用户的目标与偏好、关键事实与决定、已完成的工作与产出位置、未完成/待办事项。" +
-                    "按短标签组织输出：【目标】【关键事实与决定】【产物与位置】【待办】（无内容的部分省略）。" +
+                    "必须保留：未完成/待办事项、用户的目标与偏好、关键事实与决定、已完成的工作与产出位置。" +
+                    // 【待办】排最前：万一摘要超长被裁，最先不能丢的是它
+                    "按短标签组织输出，顺序固定为：【待办】【目标】【关键事实与决定】【产物与位置】（无内容的部分省略）。" +
                     $"直接输出摘要正文，不超过 {SummaryMaxChars / 2} 字，不要评论。"),
                 new ChatMessage(ChatRole.User, $"=== 已有摘要 ===\n{prev}\n\n=== 新裁掉的对话 ===\n{transcript}\n\n请输出合并后的滚动摘要。"),
             ], cancellationToken: summaryCts.Token);
@@ -2298,11 +2592,8 @@ public sealed class BrookAgent : IAsyncDisposable
             {
                 return false;
             }
-            if (text.Length > SummaryMaxChars)
-            {
-                text = text[..SummaryMaxChars];
-            }
-            _historySummary = text.Trim();
+            // 按行裁剪（不再从尾部硬截）：超长时丢的是整行，且【待办】已在最前面
+            _historySummary = ClipToLineBoundary(text.Trim(), SummaryMaxChars);
             return true;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -2313,6 +2604,29 @@ public sealed class BrookAgent : IAsyncDisposable
         {
             return false;   // 摘要失败不影响裁剪结果
         }
+    }
+
+    /// <summary>
+    /// 按行裁剪到上限（滚动摘要用）：不把最后一行从中间切断，也不切开代理对；
+    /// 只有第一行自身就超长时才在行内截断并标"…"。
+    /// </summary>
+    internal static string ClipToLineBoundary(string text, int maxChars)
+    {
+        if (text.Length <= maxChars)
+        {
+            return text;
+        }
+        var cut = text.LastIndexOf('\n', maxChars - 1);
+        if (cut <= 0)
+        {
+            cut = maxChars;
+            if (cut > 0 && cut < text.Length && char.IsHighSurrogate(text[cut - 1]))
+            {
+                cut--;
+            }
+            return text[..cut] + "…";
+        }
+        return text[..cut].TrimEnd('\r');
     }
 
     /// <summary>
@@ -2495,7 +2809,7 @@ public sealed class BrookAgent : IAsyncDisposable
             }
             if (_archiveIndex.Count > 0)
             {
-                sb.Append("\n\n【历史档案索引】（早期工具结果与对话原文已存档为文件，需要细节时用 read_file 按路径取回原文）\n")
+                sb.Append("\n\n【历史档案索引】（早期工具结果与对话提纲已存档为文件，需要细节时用 read_file 按路径取回）\n")
                   .Append(string.Join('\n', _archiveIndex));
             }
             var text = sb.ToString();

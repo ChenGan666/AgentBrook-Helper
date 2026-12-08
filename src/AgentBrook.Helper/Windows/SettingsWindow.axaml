@@ -215,6 +215,13 @@
                             <TextBlock x:Name="NavEnvironmentText" Text="环境检测"/>
                         </StackPanel>
                     </RadioButton>
+                    <!-- 工作区占用（doc/Capability/01 §8.2）：板块逻辑在 SettingsWindow.UsageSection.cs -->
+                    <RadioButton x:Name="NavUsage" Classes="navItem" GroupName="nav">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <PathIcon Data="{StaticResource Icon.Storage}" Width="15" Height="15"/>
+                            <TextBlock x:Name="NavUsageText" Text="工作区占用"/>
+                        </StackPanel>
+                    </RadioButton>
                 </StackPanel>
             </ScrollViewer>
             </DockPanel>
@@ -423,6 +430,44 @@
                 </Border>
                 <TextBlock x:Name="McpStatusText" Text="" FontSize="12.5" Foreground="#8a8a8a"
                            TextWrapping="Wrap" Margin="0,6,0,0"/>
+            </StackPanel>
+
+            <!-- 工作区占用（doc/Capability/01 §8.2）：体积统计、旧版本快照回收、中间产物清理。
+                 行内容由 code-behind 动态构建（SettingsWindow.UsageSection.cs）；删除类操作一律两次点击确认 -->
+            <StackPanel x:Name="PageUsage" IsVisible="False" Spacing="6" Margin="0,0,8,0">
+                <TextBlock x:Name="UsageTitle" Text="工作区占用" Classes="pageTitle"/>
+                <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,12">
+                    <TextBlock Grid.Column="0" x:Name="UsageDesc" Text="工作区里各类内容的体积。" Classes="pageDesc"
+                               VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    <Button Grid.Column="1" x:Name="UsageRefreshBtn" Classes="ghostBtn" Content="重新统计"
+                            Margin="12,0,0,0" VerticalAlignment="Center"/>
+                </Grid>
+                <Border Background="#252525" CornerRadius="12" Padding="12"
+                        BorderBrush="#333333" BorderThickness="1">
+                    <StackPanel x:Name="UsageSummaryPanel" Spacing="8"/>
+                </Border>
+                <TextBlock x:Name="UsageUpdatedText" Text="" FontSize="11.5" Foreground="#8a8a8a"/>
+
+                <TextBlock x:Name="UsageGcTitle" Text="旧版本快照" Classes="formLabel" Margin="0,14,0,2"/>
+                <TextBlock x:Name="UsageGcDesc" Text="" Classes="pageDesc" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <Border Background="#252525" CornerRadius="12" Padding="12"
+                        BorderBrush="#333333" BorderThickness="1">
+                    <StackPanel Spacing="8">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Button x:Name="UsageGcPreviewBtn" Classes="ghostBtn" Content="预览可回收空间"/>
+                            <Button x:Name="UsageGcRunBtn" Classes="primaryBtn" Content="立即回收" IsEnabled="False"/>
+                        </StackPanel>
+                        <TextBlock x:Name="UsageGcStatusText" Text="" FontSize="12.5" Foreground="#8a8a8a" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock x:Name="UsageTasksTitle" Text="可清理的中间产物" Classes="formLabel" Margin="0,14,0,2"/>
+                <TextBlock x:Name="UsageTasksDesc" Text="" Classes="pageDesc" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <Border Background="#252525" CornerRadius="12" Padding="12"
+                        BorderBrush="#333333" BorderThickness="1">
+                    <StackPanel x:Name="UsageTaskPanel" Spacing="8"/>
+                </Border>
+                <TextBlock x:Name="UsageStatusText" Text="" FontSize="12.5" Foreground="#8a8a8a" TextWrapping="Wrap"/>
             </StackPanel>
 
             <!-- 模型设置 -->

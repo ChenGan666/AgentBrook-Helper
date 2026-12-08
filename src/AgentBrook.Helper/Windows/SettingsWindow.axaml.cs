@@ -54,6 +54,7 @@ public partial class SettingsWindow : WindowBase
     public SettingsWindow()
     {
         InitializeComponent();
+        InitWorkspaceUsageSection();   // 工作区占用板块：独立 partial，只做追加订阅（SettingsWindow.UsageSection.cs）
         Opened += (_, _) => CenterOnScreen();
         LoadFromController();
         BuildProviderList();

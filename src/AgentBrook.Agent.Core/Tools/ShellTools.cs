@@ -25,10 +25,19 @@ public sealed class ShellTools(Workspace workspace, int defaultTimeoutSeconds, i
     // 中文/非西文 Windows 的控制台程序默认输出 OEM 代码页（如简中 936/GBK），需按其解码避免乱码。
     private static readonly Encoding? WindowsOemEncoding = TryGetOemEncoding();
 
-    [Description("在工作区目录内执行一条 shell 命令，返回退出码与标准输出/错误。适合 git、构建、查询系统信息等操作。破坏性操作请先向用户确认。")]
+    /// <summary>
+    /// 取回办法：写进截断提示行末尾。输出先流式捕获（只留开头与结尾），过滤在进程内做。
+    /// </summary>
+    public const string RetrievalHint = "；需要中间内容时用 tail_lines 或 grep 重新执行";
+
+    [Description("在工作区目录内执行一条 shell 命令，返回退出码与标准输出/错误。适合 git、构建、查询系统信息等操作。" +
+        "输出很长时保留开头与结尾；只要末尾若干行用 tail_lines，只要某些行用 grep（正则，只保留命中的行）。" +
+        "破坏性操作请先向用户确认。")]
     public async Task<string> run_command(
         [Description("要执行的命令，如 git status 或 dotnet build")] string command,
-        [Description("超时秒数，0 表示使用默认超时")] int timeout_seconds = 0)
+        [Description("超时秒数，0 表示使用默认超时")] int timeout_seconds = 0,
+        [Description("只保留每个输出流的最后 N 行（0 = 不裁，上限 5000）。看构建或测试结果时很省上下文")] int tail_lines = 0,
+        [Description("正则表达式（忽略大小写）：只保留命中的行。非法正则不会执行命令")] string? grep = null)
     {
         var trimmed = command.Trim();
         if (trimmed.Length == 0)
@@ -39,6 +48,14 @@ public sealed class ShellTools(Workspace workspace, int defaultTimeoutSeconds, i
         {
             return $"已拒绝执行高危命令：{trimmed}";
         }
+
+        // 过滤参数先校验：非法正则不能让命令先跑起来再报错
+        var filter = OutputFilters.CompileGrep(grep, out var grepError);
+        if (grepError is not null)
+        {
+            return grepError;
+        }
+        var tail = OutputFilters.NormalizeTailLines(tail_lines);
 
         var timeout = timeout_seconds > 0 ? TimeSpan.FromSeconds(timeout_seconds) : TimeSpan.FromSeconds(defaultTimeoutSeconds);
         using var cts = new CancellationTokenSource(timeout);
@@ -56,8 +73,9 @@ public sealed class ShellTools(Workspace workspace, int defaultTimeoutSeconds, i
             return $"命令启动失败（shell: {psi.FileName}）：{ex.Message}";
         }
 
-        var stdoutTask = process.StandardOutput.ReadToEndAsync(cts.Token);
-        var stderrTask = process.StandardError.ReadToEndAsync(cts.Token);
+        // 两个流并发读取：只留开头 256 KB 与结尾 4 MB，中间丢弃并计数（内存不随输出量增长）
+        var stdoutTask = OutputCapture.ReadAsync(process.StandardOutput, OutputCapture.DefaultHeadChars, OutputCapture.DefaultTailChars, cts.Token);
+        var stderrTask = OutputCapture.ReadAsync(process.StandardError, OutputCapture.DefaultHeadChars, OutputCapture.DefaultTailChars, cts.Token);
 
         try
         {
@@ -70,17 +88,37 @@ public sealed class ShellTools(Workspace workspace, int defaultTimeoutSeconds, i
             return $"命令超时（>{timeout.TotalSeconds:N0}s），已终止：{trimmed}";
         }
 
-        var stdout = await stdoutTask;
-        var stderr = await stderrTask;
+        var stdoutCap = await stdoutTask;
+        var stderrCap = await stderrTask;
+        stdoutCap.ThrowIfFaulted();
+        stderrCap.ThrowIfFaulted();
         audit?.Invoke($"exit={process.ExitCode} :: {trimmed}");
-        var sb = new StringBuilder();
-        sb.AppendLine($"exit_code: {process.ExitCode}");
-        sb.AppendLine("--- stdout ---");
-        sb.AppendLine(Truncate(stdout));
-        if (!string.IsNullOrWhiteSpace(stderr))
+
+        var stdoutText = stdoutCap.ToText();
+        var stderrText = stderrCap.ToText();
+        OutputFilterResult filtered;
+        var filterError = "";
+        try
         {
-            sb.AppendLine("--- stderr ---");
-            sb.AppendLine(Truncate(stderr));
+            filtered = OutputFilters.Apply(stdoutText, stderrText, filter, tail);
+        }
+        catch (OutputFilterTimeoutException ex)
+        {
+            // 正则卡住：命令已经跑完，把未过滤的输出交出去，别让模型白跑一趟
+            filterError = $"（grep 过滤已中止：{ex.Message}。以下为未过滤的输出；请简化正则（避免嵌套量词），或改用 tail_lines。）\n";
+            filtered = new OutputFilterResult(stdoutText, stderrText, "", "");
+        }
+
+        var sb = new StringBuilder();
+        if (filterError.Length > 0)
+        {
+            sb.AppendLine(filterError);
+        }
+        sb.AppendLine($"exit_code: {process.ExitCode}");
+        AppendStream(sb, "stdout", filtered.Stdout, filtered.StdoutNote, stdoutCap, grepUsed: filter is not null);
+        if (!string.IsNullOrWhiteSpace(filtered.Stderr) || filtered.StderrNote.Length > 0)
+        {
+            AppendStream(sb, "stderr", filtered.Stderr, filtered.StderrNote, stderrCap, grepUsed: filter is not null);
         }
         if (process.ExitCode != 0)
         {
@@ -88,6 +126,36 @@ public sealed class ShellTools(Workspace workspace, int defaultTimeoutSeconds, i
             sb.AppendLine("（命令执行失败。请根据上方输出定位原因并修正重试；该路径确实不可行时换其他方法继续完成任务，不要只宣布计划就结束。）");
         }
         return sb.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// 一个输出流：头部分注明实际生效的过滤与未捕获的字符数，正文头尾保留（结论在尾部，尾部占 70%）。
+    /// </summary>
+    private void AppendStream(StringBuilder sb, string label, string text, string note, OutputCapture capture, bool grepUsed)
+    {
+        var notes = new List<string>();
+        if (note.Length > 0)
+        {
+            notes.Add(note);
+        }
+        if (capture.UncapturedChars > 0)
+        {
+            var uncaptured = $"共 {capture.TotalChars:N0} 字符，中间 {capture.UncapturedChars:N0} 字符未捕获";
+            if (grepUsed)
+            {
+                uncaptured += "，grep 只覆盖已捕获的部分";
+            }
+            notes.Add(uncaptured);
+        }
+        sb.AppendLine(notes.Count == 0 ? $"--- {label} ---" : $"--- {label}（{string.Join("；", notes)}）---");
+        if (text.Length == 0 && note.Length > 0)
+        {
+            sb.AppendLine("（没有可显示的行）");
+            return;
+        }
+        // 尾部占七成：构建结果、日志末尾、traceback 都在尾部
+        sb.AppendLine(OutputTruncator.HeadTail(text.TrimEnd(), maxOutputChars, headRatio: 0.3,
+            errorBoost: true, hint: RetrievalHint));
     }
 
     /// <summary>按平台选择 shell 并组装启动参数：Windows 用 ComSpec（cmd.exe），类 Unix 依次回退 zsh → bash → sh。</summary>
@@ -152,14 +220,5 @@ public sealed class ShellTools(Workspace workspace, int defaultTimeoutSeconds, i
         {
             return null;   // 拿不到 OEM 代码页时退回默认解码
         }
-    }
-
-    private string Truncate(string output)
-    {
-        if (output.Length <= maxOutputChars)
-        {
-            return output.TrimEnd();
-        }
-        return output[..maxOutputChars] + $"\n…（输出过长已截断：全文 {output.Length:N0} 字符）";
     }
 }

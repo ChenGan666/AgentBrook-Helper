@@ -105,6 +105,25 @@ public sealed class AgentOptions
     public string? SummarizeModel { get; set; }
 
     /// <summary>
+    /// 视觉验收（vision_check）使用的模型名，须在当前供应商的模型清单里；留空、或不在清单里时用当前对话模型
+    /// （doc/Capability/01 §6.2 / §14 决策 3）。注意不回退到清单首个模型——那个位置约定是轻量文本模型。
+    /// </summary>
+    public string? VisionModel { get; set; }
+
+    /// <summary>
+    /// 滚动摘要（上下文压缩的产出）的字符上限，超出按行裁剪。
+    /// 原为常量 1,600 且从尾部硬截，会把排在最后的【待办】切掉。
+    /// </summary>
+    public int SummaryMaxChars { get; set; } = 4_000;
+
+    /// <summary>
+    /// 收尾门卫的自动续跑模式（doc/Capability/01 §7.3）：
+    /// smart（默认）= 正则初筛出"计划句"后先做一次语义复核，判定已完成则放行；
+    /// on = 只用正则（复核关闭）；off = 关闭自动续跑。
+    /// </summary>
+    public string AutoContinueMode { get; set; } = "smart";
+
+    /// <summary>
     /// 历史字符总量超过该预算时触发自动压缩（摘要+裁剪）。
     /// 12 万字符 ≈ 6 万 token：超过后推理模型的思考延迟会明显上升，
     /// 在延迟与记忆之间取平衡；需要更长记忆可在 appsettings 调大。
@@ -123,6 +142,12 @@ public sealed class AgentOptions
 
     /// <summary>工具结果存档目录（相对工作区根目录），按会话 ID 分子目录存放。</summary>
     public string ContextArchiveDir { get; set; } = ".ctx-archive";
+
+    /// <summary>
+    /// 版本化会话每个会话保留的版本快照数（CURRENT 与它之前最近的 N 个；另加未被未完成提交引用的保护）。
+    /// 更早的版本在启动后后台回收（doc/Capability/01 §8.1）。小于 1 按 1 处理：至少保留 CURRENT 与前一个。
+    /// </summary>
+    public int SessionVersionKeep { get; set; } = 10;
 
     /// <summary>
     /// 模型回复语言（zh/en）。由设置界面保存、ApplyAssistantSettingsAsync 写回，
