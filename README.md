@@ -165,6 +165,8 @@ First-launch onboarding automatically requests a trial card from the billing ser
 
 The Helper confirms the version on every launch (plus the three daily check slots), and when a newer build exists a **green download button appears in the top bar**, right of the gear: hover it for the version number and release notes, click it to jump straight into Settings with the download-and-apply flow already running — the same path as the bubble's "Update now". The button disappears when you are up to date. The bubble announcement is throttled to once per version per day, so restarts do not re-pop it. Both the daily check and auto-download can be turned off in Settings.
 
+How the update gets applied differs by platform. **On Windows the Helper downloads the installer** (the Inno Setup package): after the SHA256 check it runs the installer directly and exits, and the installer silently updates the app in place and relaunches Helper when it finishes — no command interpreter is involved and no script overwrites program files. The progress window is visible and the install cannot be cancelled halfway; if the installer fails to start (blocked by security software, say), Helper stays open, explains why and offers the manual download link. **On macOS** the download is a zip of the complete `.app`: staged beside the old bundle, quarantine attribute removed, re-signed, swapped in atomically, then relaunched. Update packages carry a SHA256 checksum that is verified after download; on Windows an installer without a checksum is never run. The official update service is reached over HTTPS.
+
 ## How it works
 
 Two hosts share one core. `AgentBrook.Agent.Core` exposes `BrookAgent.RunAsync`, which yields a stream of events — status changes, text deltas, tool started/completed, token usage, turn completion. Hosts consume that stream and render it however they like.
@@ -387,8 +389,9 @@ AgentBrook-Helper/
         ├── Support/                 ← trilingual I18n, ModelCatalog, AutoStart, UiPrefs,
         │                              ClientFingerprint (trial-card anti-duplicate), NotifySound
         ├── Environment/             ← environment checks with one-click repair
-        ├── Update/AutoUpdater.cs    ← daily update check, chunked download, apply & restart
-        └── build-mac-app.sh / publish-helper.ps1 ← macOS / Windows packaging
+        ├── Update/AutoUpdater.cs    ← daily update check, chunked download; runs the installer on Windows, swaps the bundle on macOS
+        ├── installer/setup.iss     ← Windows installer script (Inno Setup; relaunches Helper after a silent update)
+        └── build-mac-app.sh / publish-helper.ps1 ← macOS / Windows packaging (Windows produces both the zip and the installer)
 ```
 
 ## Roadmap
@@ -400,6 +403,7 @@ AgentBrook-Helper/
 
 - **The shell tool has real system access.** Timeouts, output truncation, destructive-pattern refusal and approval gating mitigate this; production deployments should run in a container or restricted account.
 - **File tools are sandboxed.** Every resolved path must lie inside the workspace, and binary files are refused when read as text.
+- **Update packages are verified before they run.** Every package carries a SHA256 checksum that is verified after download; on Windows an installer without a checksum is never run. The official update service is reached over HTTPS.
 - **Never commit a real API key.** The committed `appsettings.json` is redacted; prefer environment variables.
 
 ## License

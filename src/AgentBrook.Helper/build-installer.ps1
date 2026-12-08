@@ -60,7 +60,8 @@ Write-Host "==> Inno Setup: $iscc"
 foreach ($rid in $Arch) {
     $runtimeId = "win-$rid"
     $outDir = Join-Path $publishBase $runtimeId
-    $installerOutputDir = Join-Path $publishBase "installer"
+    # 按架构分目录：setup.iss 的输出文件名不带架构，两个架构放同一目录会互相覆盖
+    $installerOutputDir = Join-Path $publishBase "installer\$runtimeId"
     New-Item -ItemType Directory -Force -Path $installerOutputDir | Out-Null
 
     # ── 1. dotnet publish ──
@@ -106,7 +107,8 @@ foreach ($rid in $Arch) {
         $issFile
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup 编译失败 ($runtimeId)" }
 
-    $installerFile = Join-Path $installerOutputDir "AgentBrook.Helper-$version-win-$rid-setup.exe"
+    # 与 setup.iss 的 OutputBaseFilename 保持一致
+    $installerFile = Join-Path $installerOutputDir "AgentBrook.Helper-$version.exe"
     if (Test-Path $installerFile) {
         $sizeMB = [math]::Round((Get-Item $installerFile).Length / 1MB, 1)
         Write-Host "  -> 安装包：$installerFile ($sizeMB MB)" -ForegroundColor Green

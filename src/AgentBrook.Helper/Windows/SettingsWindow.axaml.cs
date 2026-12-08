@@ -999,22 +999,19 @@ public partial class SettingsWindow : WindowBase
         }
     }
 
-    private string BuildVersionUrl(string baseUrl)
-    {
-        var url = (baseUrl ?? "http://helper.agentbrook.com").Trim().TrimEnd('/');
-        if (url.EndsWith("/api/update/version", StringComparison.OrdinalIgnoreCase))
-        {
-            url = url[..^"/api/update/version".Length].TrimEnd('/');
-        }
-        var (os, arch) = AutoUpdater.CurrentPlatform;
-        return $"{url}/api/update/version?os={os}&arch={arch}";
-    }
+    private string BuildVersionUrl(string baseUrl) =>
+        // Windows 向更新服务要安装包（type=exe），macOS 仍是 zip——与启动时的自动检查保持同一个口径
+        AutoUpdater.BuildVersionUrl(baseUrl, AutoUpdater.CurrentPlatform, OperatingSystem.IsWindows());
 
     private string LoadUpdateServiceUrl()
     {
         var saved = UiPrefs.Load<string>("update-service-url.json");
-        var url = string.IsNullOrWhiteSpace(saved) ? "http://helper.agentbrook.com" : saved.Trim().TrimEnd('/');
-        return url;
+        // 官方地址已切到 HTTPS：老配置里存的可能还是 http 的官方地址，读到时按新地址处理
+        if (string.IsNullOrWhiteSpace(saved) || AutoUpdater.IsLegacyDefaultServiceUrl(saved))
+        {
+            return AutoUpdater.DefaultServiceUrl;
+        }
+        return saved.Trim().TrimEnd('/');
     }
 
     private void SaveUpdateServiceUrl()
@@ -1023,7 +1020,7 @@ public partial class SettingsWindow : WindowBase
         var url = box?.Text?.Trim() ?? "";
         if (string.IsNullOrWhiteSpace(url))
         {
-            url = "http://helper.agentbrook.com";
+            url = AutoUpdater.DefaultServiceUrl;
         }
         UiPrefs.Save("update-service-url.json", url.TrimEnd('/'));
         Hint(I18n.T("ui.address.saved"));

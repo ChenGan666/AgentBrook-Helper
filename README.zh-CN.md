@@ -165,6 +165,8 @@ IM 来的消息执行**与主界面输入完全相同的 Agent 回合**：多轮
 
 每次启动都会确认一次版本（另有每日三个定时检查点）。发现新版本时，**顶栏设置按钮右侧会出现一个绿色下载图标按钮**：悬停显示版本号与更新说明，点击直接跳到设置并自动开始下载安装——与气泡「立即更新」完全同一条流程；已是最新时按钮自动隐藏。气泡提醒做了节流（同一版本每天一次），重启不会反复弹。可在设置中开关每日检查与自动下载。
 
+更新怎么装上去，两个平台不一样。**Windows 下载的是安装程序**（Inno Setup 打的安装包）：校验 SHA256 后直接运行它，Helper 随即退出，安装程序静默地把新版本装到当前目录，结束时把 Helper 重新拉起来。全程不经过命令行，也不由脚本去覆盖程序文件。安装进度可见、装到一半不能取消；安装程序没能启动时（例如被安全软件拦截），Helper 不会关闭，而是说明原因并给出手动下载入口。**macOS** 下载的是完整 `.app` 的 zip：旁路暂存、去掉隔离属性、重签、原子换入后重启。更新包带 SHA256 校验值，下载后校验；Windows 的安装程序没有校验值就不会运行。官方更新服务走 HTTPS。
+
 ## 工作方式
 
 两个宿主共用一颗内核。`AgentBrook.Agent.Core` 对外暴露 `BrookAgent.RunAsync`，产出一串事件流——状态变化、文本增量、工具开始/完成、Token 用量、回合结束。宿主消费这条流，各自决定怎么渲染。
@@ -386,8 +388,9 @@ AgentBrook-Helper/
         ├── Support/                 ← 三语 I18n、ModelCatalog、AutoStart、UiPrefs、
         │                              ClientFingerprint（试用卡防重复）、NotifySound
         ├── Environment/             ← 环境检测与一键修复
-        ├── Update/AutoUpdater.cs    ← 每日更新检查、分块下载、换文件重启
-        └── build-mac-app.sh / publish-helper.ps1 ← macOS / Windows 打包脚本
+        ├── Update/AutoUpdater.cs    ← 每日更新检查、分块下载；Windows 运行安装程序、macOS 整包替换
+        ├── installer/setup.iss     ← Windows 安装程序脚本（Inno Setup；静默升级结束后拉起 Helper）
+        └── build-mac-app.sh / publish-helper.ps1 ← macOS / Windows 打包脚本（Windows 同时产出 zip 与安装程序）
 ```
 
 ## 路线图
@@ -399,6 +402,7 @@ AgentBrook-Helper/
 
 - **命令行工具具备真实系统能力。** 已用超时、输出截断、高危拒绝与审批兜底；生产环境建议容器化或以受限账户运行。
 - **文件工具沙箱。** 所有路径解析后必须位于 workspace 内；二进制文件拒绝以文本读取。
+- **自动更新包先校验再运行。** 更新包带 SHA256 校验值，下载后校验；Windows 的安装程序没有校验值就不会运行。官方更新服务走 HTTPS。
 - **切勿提交真实 API Key。** 仓库内 `appsettings.json` 已脱敏，建议使用环境变量注入。
 
 ## 许可证

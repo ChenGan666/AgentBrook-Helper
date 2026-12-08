@@ -2,7 +2,9 @@
 # 默认自动递增 version.txt 的 patch 版本号；可通过 VERSION 环境变量或 -VersionOverride 参数覆盖。
 param(
     [string]$Configuration = "Release",
-    [string]$VersionOverride = $env:VERSION
+    [string]$VersionOverride = $env:VERSION,
+    # Windows 客户端的自动更新下载的就是安装包；确实只需要 zip 时显式跳过（见文件末尾）
+    [switch]$SkipInstaller
 )
 
 $ErrorActionPreference = "Stop"
@@ -75,20 +77,28 @@ foreach ($rid in $runtimes) {
     Copy-Item (Join-Path $projectDir "release-notes.txt") (Join-Path $finalDir "release-notes.txt") -Force
 }
 
-# ── 构建安装程序（如果 Inno Setup 可用） ──
-$iscc = @(
-    "$env:ProgramFiles\Inno Setup 7\ISCC.exe",
-    "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe",
-    "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
-    "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-) | Where-Object { Test-Path $_ } | Select-Object -First 1
-if (-not $iscc) {
-    $iscc = Get-Command "ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
-}
-
-if ($iscc) {
+# ── 构建安装程序 ──
+# Windows 客户端的自动更新下载的就是这个安装包（Helper 下载校验后直接运行它完成升级）。
+# 没有安装包的版本，客户端会提示"更新服务没有提供安装包"而无法自动更新，所以这里不再静默跳过。
+if ($SkipInstaller) {
     Write-Host ""
-    Write-Host "==> 检测到 Inno Setup，开始构建安装程序..."
+    Write-Host "提示：已指定 -SkipInstaller，跳过安装程序构建（该版本的 Windows 客户端将无法自动更新）。" -ForegroundColor Yellow
+} else {
+    $iscc = @(
+        "$env:ProgramFiles\Inno Setup 7\ISCC.exe",
+        "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe",
+        "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+        "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+    ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $iscc) {
+        $iscc = Get-Command "ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+    }
+    if (-not $iscc) {
+        throw "未找到 Inno Setup 编译器 (ISCC.exe)，无法构建 Windows 安装包（自动更新依赖它）。请安装 Inno Setup: https://jrsoftware.org/isdl.php ；确实只需要 zip 请加 -SkipInstaller。"
+    }
+
+    Write-Host ""
+    Write-Host "==> 构建安装程序（Inno Setup: $iscc）"
     $issFile = Join-Path $projectDir "installer\setup.iss"
     foreach ($rid in $runtimes) {
         $archTag = $rid -replace '^win-', ''
@@ -102,22 +112,18 @@ if ($iscc) {
             "/DOutputDir=$installerOutputDir" `
             /Q `
             $issFile
-        if ($LASTEXITCODE -eq 0) {
-            $exeName = "AgentBrook.Helper-$version.exe"
-            $exePath = Join-Path $installerOutputDir $exeName
-            if (Test-Path $exePath) {
-                $sizeMB = [math]::Round((Get-Item $exePath).Length / 1MB, 1)
-                Write-Host "  -> 安装包：$exePath ($sizeMB MB)" -ForegroundColor Green
-                # 复制到服务端更新目录
-            }
-        } else {
-            Write-Host "  ⚠ $rid 安装包构建失败（zip 包不受影响）" -ForegroundColor Yellow
+        if ($LASTEXITCODE -ne 0) {
+            throw "Inno Setup 编译失败 ($rid)"
         }
+        $exeName = "AgentBrook.Helper-$version.exe"
+        $exePath = Join-Path $installerOutputDir $exeName
+        if (-not (Test-Path $exePath)) {
+            throw "未找到安装包产物：$exePath"
+        }
+        $sizeMB = [math]::Round((Get-Item $exePath).Length / 1MB, 1)
+        Write-Host "  -> 安装包：$exePath ($sizeMB MB)" -ForegroundColor Green
+        # 复制到服务端更新目录
     }
-} else {
-    Write-Host ""
-    Write-Host "提示：未检测到 Inno Setup，跳过安装程序构建。" -ForegroundColor DarkGray
-    Write-Host "      如需构建安装程序，请安装 Inno Setup: https://jrsoftware.org/isdl.php" -ForegroundColor DarkGray
 }
 
 Write-Host ""

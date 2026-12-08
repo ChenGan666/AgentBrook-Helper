@@ -346,7 +346,7 @@
                     <TextBlock x:Name="LabelUpdateServiceUrl" Text="更新服务地址" Classes="formLabel"
                                VerticalAlignment="Center"/>
                     <TextBox x:Name="UpdateServiceUrlBox" Width="260" FontSize="13"
-                             Watermark="http://helper.agentbrook.com"/>
+                             Watermark="https://helper.agentbrook.com"/>
                     <Button x:Name="SaveUpdateUrlBtn" Classes="ghostBtn" Content="保存地址"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,8,0,0">

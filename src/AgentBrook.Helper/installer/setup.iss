@@ -95,3 +95,26 @@ Filename: "{app}\AgentBrook.Helper.exe"; Description: "启动 AgentBrook Helper"
 [UninstallDelete]
 ; 卸载时清理可能残留的日志文件（用户数据在 workspace 目录，不会被删除）
 Type: filesandordirs; Name: "{app}\logs"
+
+[Code]
+// Helper 自动更新：Helper 下载安装包后以
+//   /SP- /SILENT /NOCANCEL /NORESTART /CLOSEAPPLICATIONS /DIR="..." /LOG="..." /AGENTBROOK_RESTART="<Helper.exe 完整路径>"
+// 启动安装程序，然后自行退出，把程序文件让给它覆盖。安装程序结束时（成功、失败、被关闭都一样）由这里把 Helper
+// 重新拉起来，不让用户面对一个消失的应用。手动双击安装时没有这个参数，行为不变（仍由 [Run] 里的"启动"复选框决定）。
+// ExecAsOriginalUser：上一次安装选的是"所有用户"时，安装程序会提权运行，重新拉起必须回到启动它的普通用户身份。
+procedure DeinitializeSetup();
+var
+  RelaunchExe: String;
+  ResultCode: Integer;
+begin
+  RelaunchExe := ExpandConstant('{param:AGENTBROOK_RESTART|-}');
+  if (RelaunchExe <> '-') and FileExists(RelaunchExe) then
+  begin
+    try
+      ExecAsOriginalUser(RelaunchExe, '', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
+    except
+      // 提权交接等极少见的情况下拿不到原始用户身份：宁可不拉起，也不在安装结束时弹运行时错误
+      ResultCode := 0;
+    end;
+  end;
+end;
