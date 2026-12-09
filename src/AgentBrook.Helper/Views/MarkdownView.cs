@@ -124,7 +124,7 @@ public static class MarkdownView
         ListBlock list => RenderList(list),
         QuoteBlock quote => RenderQuote(quote),
         Table table => RenderTable(table),
-        ThematicBreakBlock => new Separator { Margin = new Thickness(0, 4), Background = new SolidColorBrush(Color.Parse("#444444")) },
+        ThematicBreakBlock => new Separator { Margin = new Thickness(0, 4), Background = UiTheme.B(ThemeToken.LineThematic) },
         _ => RenderPlainText(block),
     };
 
@@ -227,7 +227,7 @@ public static class MarkdownView
                     target.Add(run);
                     break;
                 case CodeInline code:
-                    AddContentInline(target, code.Content, MonoFont, "#9cdcfe");
+                    AddContentInline(target, code.Content, MonoFont, ThemeToken.InlineCode);
                     break;
                 case LiteralInline lit:
                     AddLiteralWithPaths(target, lit.Content.ToString());
@@ -248,7 +248,7 @@ public static class MarkdownView
                         {
                             if (sub is LiteralInline lt)
                             {
-                                target.Add(new Run { Text = lt.Content.ToString(), Foreground = new SolidColorBrush(Color.Parse("#6cb6ff")) });
+                                target.Add(new Run { Text = lt.Content.ToString(), Foreground = UiTheme.B(ThemeToken.LinkText) });
                             }
                         }
                     }
@@ -311,12 +311,12 @@ public static class MarkdownView
             Text = lines,
             FontFamily = MonoFont,
             FontSize = 13,
-            Foreground = new SolidColorBrush(Color.Parse("#9cdcfe")),
+            Foreground = UiTheme.B(ThemeToken.CodeText),
             TextWrapping = TextWrapping.Wrap,
         });
         var border = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#1a1a1a")),
+            Background = UiTheme.B(ThemeToken.CodeBg),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(10, 8),
             Margin = new Thickness(0, 2),
@@ -395,7 +395,7 @@ public static class MarkdownView
         var text = GetContainerText(quote);
         return new Border
         {
-            BorderBrush = new SolidColorBrush(Color.Parse("#4a6785")),
+            BorderBrush = UiTheme.B(ThemeToken.LineQuote),
             BorderThickness = new Thickness(3, 0, 0, 0),
             Padding = new Thickness(10, 4, 0, 4),
             Margin = new Thickness(0, 2),
@@ -403,7 +403,7 @@ public static class MarkdownView
             {
                 Text = text,
                 TextWrapping = TextWrapping.Wrap,
-                Foreground = new SolidColorBrush(Color.Parse("#b0b8c4")),
+                Foreground = UiTheme.B(ThemeToken.TextMuted),
                 FontSize = 14.5,
             }),
         };
@@ -433,7 +433,7 @@ public static class MarkdownView
                 var isHeader = rowCount == 0;
                 var cellBorder = new Border
                 {
-                    BorderBrush = new SolidColorBrush(Color.Parse("#4a4a4a")),
+                    BorderBrush = UiTheme.B(ThemeToken.LineControl),
                     BorderThickness = new Thickness(0.5),
                     Padding = new Thickness(8, 4),
                     Child = Selectable(new SelectableTextBlock
@@ -443,7 +443,7 @@ public static class MarkdownView
                         TextWrapping = TextWrapping.Wrap,
                         FontWeight = isHeader || rowCount == 1 ? FontWeight.SemiBold : FontWeight.Normal,
                         Foreground = isHeader || rowCount == 1
-                            ? new SolidColorBrush(Color.Parse("#cdd9e5"))
+                            ? UiTheme.B(ThemeToken.TextTableHead)
                             : BrushLight,
                     }),
                 };
@@ -502,15 +502,15 @@ public static class MarkdownView
         return sb.ToString().TrimEnd();
     }
 
-    private static IBrush BrushLight { get; } = new SolidColorBrush(Color.Parse("#e6e6e6"));
-    private static IBrush BrushDark { get; } = new SolidColorBrush(Color.Parse("#333333"));
+    private static IBrush BrushLight { get; } = UiTheme.B(ThemeToken.TextMain);
+    private static IBrush BrushDark { get; } = UiTheme.B(ThemeToken.Line);
 
     // ───────────────────────── 可点击目标（链接/文件/图片）─────────────────────────
 
     /// <summary>行内可点击元素：路径/URL 渲染为链接按钮，点击打开目标。</summary>
     private static void AddContentInline(
         Avalonia.Controls.Documents.InlineCollection target, string text,
-        FontFamily font, string color)
+        FontFamily font, ThemeToken color)
     {
         var resolved = TryResolveWorkspaceFile(text);
         if (resolved is not null)
@@ -525,7 +525,7 @@ public static class MarkdownView
         {
             Text = text,
             FontFamily = font,
-            Foreground = new SolidColorBrush(Color.Parse(color)),
+            Foreground = UiTheme.B(color),
         });
     }
 
@@ -576,7 +576,7 @@ public static class MarkdownView
         {
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0, 0, 0, 1),
-            BorderBrush = new SolidColorBrush(Color.Parse("#6cb6ff")),
+            BorderBrush = UiTheme.B(ThemeToken.LinkText),
             Padding = new Thickness(2, 0),
             HorizontalContentAlignment = HorizontalAlignment.Left,
             Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
@@ -585,7 +585,7 @@ public static class MarkdownView
         var run = new Run
         {
             Text = text,
-            Foreground = new SolidColorBrush(Color.Parse("#6cb6ff")),
+            Foreground = UiTheme.B(ThemeToken.LinkText),
         };
         if (mono)
         {
@@ -594,8 +594,8 @@ public static class MarkdownView
         var tb = new TextBlock { Inlines = { run } };
         btn.Content = tb;
         btn.Click += (_, _) => OpenTarget(target2);
-        btn.PointerEntered += (_, _) => run.Foreground = new SolidColorBrush(Color.Parse("#9cd2ff"));
-        btn.PointerExited += (_, _) => run.Foreground = new SolidColorBrush(Color.Parse("#6cb6ff"));
+        btn.PointerEntered += (_, _) => run.Foreground = UiTheme.B(ThemeToken.LinkTextHover);
+        btn.PointerExited += (_, _) => run.Foreground = UiTheme.B(ThemeToken.LinkText);
         return btn;
     }
 

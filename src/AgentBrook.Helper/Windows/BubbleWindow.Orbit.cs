@@ -103,14 +103,14 @@ public partial class BubbleWindow
             Width = OrbitChipSize,
             Height = OrbitChipSize,
             CornerRadius = new CornerRadius(OrbitChipSize / 2),
-            Background = new SolidColorBrush(Color.Parse(color)),
-            BorderBrush = new SolidColorBrush(Color.Parse("#ffffff")),
+            Background = UiTheme.B(color),
+            BorderBrush = UiTheme.B(ThemeToken.OnAccent),
             BorderThickness = new Thickness(1.2),
             Child = new PathIcon
             {
                 Width = 12,
                 Height = 12,
-                Foreground = Brushes.White,
+                Foreground = UiTheme.B(ThemeToken.OnAccent),
             },
             IsHitTestVisible = false,
         };
@@ -414,16 +414,16 @@ public partial class BubbleWindow
     }
 
     /// <summary>工具名 →（图标资源键， chip 底色）：一眼可辨操作类型。</summary>
-    private static (string IconKey, string Color) OrbitStyle(string tool) => tool switch
+    private static (string IconKey, ThemeToken Color) OrbitStyle(string tool) => tool switch
     {
-        "run_command" => ("Icon.Terminal", "#ff9500"),
-        "list_dir" or "read_file" or "write_file" or "append_file" => ("Icon.File", "#34c759"),
-        "memory_read" or "memory_write" or "memory_append" => ("Icon.Memory", "#af52de"),
-        "list_skills" or "load_skill" or "create_skill" or "install_skill" or "skill_market" => ("Icon.Book", "#5ac8fa"),
+        "run_command" => ("Icon.Terminal", ThemeToken.Orange),
+        "list_dir" or "read_file" or "write_file" or "append_file" => ("Icon.File", ThemeToken.Green),
+        "memory_read" or "memory_write" or "memory_append" => ("Icon.Memory", ThemeToken.Purple),
+        "list_skills" or "load_skill" or "create_skill" or "install_skill" or "skill_market" => ("Icon.Book", ThemeToken.Cyan),
         "delegate_task" or "spawn_worker" or "assign_task" or "send_to_worker" or "broadcast" or "start_project"
             or "wait_workers" or "list_tasks" or "pause_worker" or "resume_worker" or "stop_worker"
-            or "close_project" or "project_report" => ("Icon.Robot", "#ff2d55"),
-        _ when tool.StartsWith("mcp_") => ("Icon.Bolt", "#8e8e93"),
-        _ => ("Icon.Settings", "#4a9eff"),
+            or "close_project" or "project_report" => ("Icon.Robot", ThemeToken.RobotChip),
+        _ when tool.StartsWith("mcp_") => ("Icon.Bolt", ThemeToken.GrayStatus),
+        _ => ("Icon.Settings", ThemeToken.AccentFill),
     };
 }

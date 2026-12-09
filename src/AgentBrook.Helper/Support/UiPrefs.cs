@@ -101,7 +101,7 @@ internal sealed record BubblePos(int X, int Y, int V = 1);
 /// <summary>个性化设置：助手名字与气泡图标（提示音偏好带默认值，旧配置文件缺字段时自动补全）。</summary>
 internal sealed record AssistantSettings(
     string AssistantName, string BubbleIcon, string Language, string CustomPrompt, string UiLanguage,
-    bool NotifySoundOn = true, string NotifySoundId = "ding");
+    bool NotifySoundOn = true, string NotifySoundId = "ding", string UiTheme = ThemeSetting.Default);
 
 
 /// <summary>助手个性化的运行时状态（启动加载、设置窗口保存后更新）。</summary>
@@ -114,6 +114,7 @@ internal static class AssistantIdentity
     public static string CustomPrompt { get; private set; } = "";
     public static bool NotifySoundOn { get; private set; } = true;      // 任务完成提示音（会话窗非活动时）
     public static string NotifySoundId { get; private set; } = "ding";  // 音色
+    public static string Theme { get; private set; } = ThemeSetting.Default;   // 界面主题（system/dark/light）
 
     public static void Load()
     {
@@ -127,8 +128,10 @@ internal static class AssistantIdentity
             CustomPrompt = s.CustomPrompt ?? "";
             NotifySoundOn = s.NotifySoundOn;
             if (NotifySound.IsValidId(s.NotifySoundId)) NotifySoundId = s.NotifySoundId;
+            if (ThemeSetting.IsValid(s.UiTheme)) Theme = s.UiTheme;
         }
         I18n.SetLanguage(UiLanguage);
+        UiTheme.Apply(Theme);
         ApplyToProcessEnv();
     }
 
@@ -144,7 +147,16 @@ internal static class AssistantIdentity
         {
             NotifySoundId = soundId;
         }
-        UiPrefs.Save("settings.json", new AssistantSettings(Current, BubbleIcon, Language, CustomPrompt, UiLanguage, NotifySoundOn, NotifySoundId));
+        UiPrefs.Save("settings.json", new AssistantSettings(Current, BubbleIcon, Language, CustomPrompt, UiLanguage, NotifySoundOn, NotifySoundId, Theme));
+    }
+
+    /// <summary>保存界面主题（即时热切换，独立于"保存常规设置"）。</summary>
+    public static void SaveTheme(string theme)
+    {
+        if (!ThemeSetting.IsValid(theme)) return;
+        Theme = theme;
+        UiPrefs.Save("settings.json", new AssistantSettings(Current, BubbleIcon, Language, CustomPrompt, UiLanguage, NotifySoundOn, NotifySoundId, Theme));
+        UiTheme.Apply(Theme);
     }
 
     public static void Apply(string name, string bubbleIcon, string language, string customPrompt, string uiLanguage)
@@ -154,7 +166,7 @@ internal static class AssistantIdentity
         if (!string.IsNullOrWhiteSpace(language)) Language = language;
         if (!string.IsNullOrWhiteSpace(uiLanguage)) UiLanguage = uiLanguage;
         CustomPrompt = customPrompt ?? "";
-        UiPrefs.Save("settings.json", new AssistantSettings(Current, BubbleIcon, Language, CustomPrompt, UiLanguage));
+        UiPrefs.Save("settings.json", new AssistantSettings(Current, BubbleIcon, Language, CustomPrompt, UiLanguage, UiTheme: Theme));
         I18n.SetLanguage(UiLanguage);
         ApplyToProcessEnv();
     }

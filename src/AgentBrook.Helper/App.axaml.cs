@@ -66,6 +66,7 @@ public partial class App : Application
             Console.Error.WriteLine($"[fatal] {e.ExceptionObject}");
         };
         AvaloniaXamlLoader.Load(this);
+        UiTheme.Init();   // 主题资源层：注册共享画刷并订阅系统外观（切主题见 AssistantIdentity.SaveTheme）
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -149,7 +150,7 @@ public partial class App : Application
                 if (IsProcessing)
                 {
                     e.Cancel = true;
-                    Controller.Bubble?.ShowToast(I18n.T("ui.shutdown.busy"), "#ffb340", TimeSpan.FromSeconds(5));
+                    Controller.Bubble?.ShowToast(I18n.T("ui.shutdown.busy"), ThemeToken.Amber, TimeSpan.FromSeconds(5));
                 }
                 else
                 {

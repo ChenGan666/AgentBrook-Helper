@@ -45,40 +45,40 @@ public partial class BubbleWindow
         {
             case BrookRunState.Thinking:
             case BrookRunState.CallingTool:
-                SetLook(iconKey: "Icon.Settings", glow: "#4a9eff", bodyTop: "#6bb9ff", bodyBottom: "#2f7bff", ring: false);
+                SetLook(iconKey: "Icon.Settings", glow: ThemeToken.AccentFill, bodyTop: ThemeToken.BubbleTop, bodyBottom: ThemeToken.Accent, ring: false);
                 StartGearSpin();   // 处理中：中心齿轮慢速自转
                 break;
 
             case BrookRunState.AwaitingApproval:
-                SetLook(iconKey: "Icon.Shield", glow: "#ffb340", bodyTop: "#ffd27a", bodyBottom: "#ff9500", ring: false);
+                SetLook(iconKey: "Icon.Shield", glow: ThemeToken.Amber, bodyTop: ThemeToken.BubbleAmberTop, bodyBottom: ThemeToken.Orange, ring: false);
                 StopGearSpin();
                 break;
 
             case BrookRunState.AwaitingUserAnswer:
-                SetLook(iconKey: "Icon.Question", glow: "#ffb340", bodyTop: "#ffd27a", bodyBottom: "#ff9500", ring: false);
+                SetLook(iconKey: "Icon.Question", glow: ThemeToken.Amber, bodyTop: ThemeToken.BubbleAmberTop, bodyBottom: ThemeToken.Orange, ring: false);
                 StopGearSpin();
                 break;
 
             case BrookRunState.Idle:
             default:
-                SetLook(iconKey: "Icon.Sparkle", glow: "#4a9eff", bodyTop: "#6bb9ff", bodyBottom: "#2f7bff", ring: false);
+                SetLook(iconKey: "Icon.Sparkle", glow: ThemeToken.AccentFill, bodyTop: ThemeToken.BubbleTop, bodyBottom: ThemeToken.Accent, ring: false);
                 StopGearSpin();
                 break;
         }
         UpdateWindowLayoutMode();
     }
 
-    private void SetLook(string iconKey, string glow, string bodyTop, string bodyBottom, bool ring)
+    private void SetLook(string iconKey, ThemeToken glow, ThemeToken bodyTop, ThemeToken bodyBottom, bool ring)
     {
         if (this.TryFindResource(iconKey, out var res) && res is StreamGeometry geo)
         {
             _bubbleIcon.Data = geo;
         }
-        _glowOuter.Fill = new SolidColorBrush(Color.Parse(glow));
+        _glowOuter.Fill = UiTheme.B(glow);
         if (_body.Fill is LinearGradientBrush brush && brush.GradientStops.Count == 2)
         {
-            brush.GradientStops[0].Color = Color.Parse(bodyTop);
-            brush.GradientStops[1].Color = Color.Parse(bodyBottom);
+            brush.GradientStops[0].Color = UiTheme.C(bodyTop);
+            brush.GradientStops[1].Color = UiTheme.C(bodyBottom);
         }
         _workOverlay.IsVisible = ring;
     }

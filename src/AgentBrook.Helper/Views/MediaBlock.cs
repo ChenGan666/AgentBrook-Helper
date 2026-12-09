@@ -167,7 +167,7 @@ public static class MediaBlock
         {
             Content = "▶ " + I18n.T("ui.open"),
             Padding = new Thickness(10, 4),
-            Background = new SolidColorBrush(Color.Parse("#3a6ea5")),
+            Background = UiTheme.B(ThemeToken.BgMediaOpen),
             BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(6),
             Cursor = new Cursor(StandardCursorType.Hand),
@@ -183,7 +183,7 @@ public static class MediaBlock
             Content = "💾 " + I18n.T("ui.save.as"),
             Padding = new Thickness(10, 4),
             Margin = new Thickness(6, 0, 0, 0),
-            Background = new SolidColorBrush(Color.Parse("#3d3d3d")),
+            Background = UiTheme.B(ThemeToken.BgMediaButton),
             BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(6),
             Cursor = new Cursor(StandardCursorType.Hand),
@@ -192,7 +192,7 @@ public static class MediaBlock
 
         var card = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#242a33")),
+            Background = UiTheme.B(ThemeToken.BgMediaCard),
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(12, 10),
             Margin = new Thickness(0, 4),
@@ -208,7 +208,7 @@ public static class MediaBlock
                         VerticalAlignment = VerticalAlignment.Center,
                         Children =
                         {
-                            new TextBlock { Text = $"{label}：{name}", Foreground = new SolidColorBrush(Color.Parse("#e6e6e6")), FontSize = 13.5, MaxWidth = 300, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis },
+                            new TextBlock { Text = $"{label}：{name}", Foreground = UiTheme.B(ThemeToken.TextMain), FontSize = 13.5, MaxWidth = 300, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis },
                             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 6, 0, 0), Children = { openBtn, saveBtn } },
                         },
                     },
@@ -222,7 +222,7 @@ public static class MediaBlock
     private static Control BuildFallback(string src) => new TextBlock
     {
         Text = I18n.T("ui.media.fallback.value", src),
-        Foreground = new SolidColorBrush(Color.Parse("#6cb6ff")),
+        Foreground = UiTheme.B(ThemeToken.LinkText),
         Cursor = new Cursor(StandardCursorType.Hand),
     };
 

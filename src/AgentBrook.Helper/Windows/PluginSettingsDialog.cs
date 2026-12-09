@@ -51,8 +51,7 @@ public sealed class PluginSettingsDialog : WindowBase
         MinWidth = 480;
         MinHeight = 420;
         WindowStartupLocation = Avalonia.Controls.WindowStartupLocation.CenterScreen;
-        RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
-        Background = new SolidColorBrush(Color.Parse("#1f1f1f"));
+        Background = UiTheme.B(ThemeToken.BgWindow);
         FontFamily = "PingFang SC, Hiragino Sans GB, Microsoft YaHei";
 
         var root = new Grid
@@ -80,7 +79,7 @@ public sealed class PluginSettingsDialog : WindowBase
         _statusText = new TextBlock
         {
             TextWrapping = TextWrapping.Wrap,
-            Foreground = new SolidColorBrush(Color.Parse("#9a9a9a")),
+            Foreground = UiTheme.B(ThemeToken.TextTertiary),
             FontSize = 12,
             Margin = new Thickness(0, 4, 0, 0),
         };
@@ -106,7 +105,7 @@ public sealed class PluginSettingsDialog : WindowBase
                     _contentPanel.Children.Add(new TextBlock
                     {
                         Text = I18n.T(titleText),
-                        Foreground = new SolidColorBrush(Color.Parse("#8a8a8a")),
+                        Foreground = UiTheme.B(ThemeToken.TextSecondary),
                         Margin = new Thickness(0, 8, 0, 2),
                     });
                 }
@@ -162,7 +161,7 @@ public sealed class PluginSettingsDialog : WindowBase
         {
             Text = I18n.T(ItemTitle(item)),
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = new SolidColorBrush(Color.Parse("#e8e8e8")),
+            Foreground = UiTheme.B(ThemeToken.TextMainAlt),
         });
 
         var modelName = item.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
@@ -174,7 +173,7 @@ public sealed class PluginSettingsDialog : WindowBase
         {
             Text = modelName,
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = new SolidColorBrush(Color.Parse("#c8c8c8")),
+            Foreground = UiTheme.B(ThemeToken.TextOption),
         };
         var installBtn = DialogButton(I18n.T("ui.plugins.privacy.install.model"));
         var testBtn = DialogButton(I18n.T("ui.plugins.privacy.model.test"));
@@ -266,12 +265,12 @@ public sealed class PluginSettingsDialog : WindowBase
             "note" => new TextBlock
             {
                 Text = I18n.T(ItemTitle(item)),
-                Foreground = new SolidColorBrush(Color.Parse("#8a8a8a")),
+                Foreground = UiTheme.B(ThemeToken.TextSecondary),
                 FontSize = 12,
                 TextWrapping = TextWrapping.Wrap,
             },
             // 未知 item 类型：标题经 I18n 翻译后显示（老宿主遇新 schema 类型不裸显键名）
-            _ => new TextBlock { Text = I18n.T(ItemTitle(item)), Foreground = new SolidColorBrush(Color.Parse("#e8e8e8")) },
+            _ => new TextBlock { Text = I18n.T(ItemTitle(item)), Foreground = UiTheme.B(ThemeToken.TextMainAlt) },
         };
     }
 
@@ -282,7 +281,7 @@ public sealed class PluginSettingsDialog : WindowBase
         {
             Text = label,
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = new SolidColorBrush(Color.Parse("#e8e8e8")),
+            Foreground = UiTheme.B(ThemeToken.TextMainAlt),
         });
         var toggle = new ToggleSwitch
         {
@@ -310,14 +309,14 @@ public sealed class PluginSettingsDialog : WindowBase
         {
             Text = I18n.T(ItemTitle(item)),
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = new SolidColorBrush(Color.Parse("#e8e8e8")),
+            Foreground = UiTheme.B(ThemeToken.TextMainAlt),
         });
         var valueLabel = new TextBlock
         {
             Text = GetDouble(key, (min + max) / 2).ToString("0.00"),
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(8, 0),
-            Foreground = new SolidColorBrush(Color.Parse("#9a9a9a")),
+            Foreground = UiTheme.B(ThemeToken.TextTertiary),
         };
         var slider = new Slider
         {
@@ -352,7 +351,7 @@ public sealed class PluginSettingsDialog : WindowBase
         {
             Text = I18n.T(ItemTitle(item)),
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = new SolidColorBrush(Color.Parse("#e8e8e8")),
+            Foreground = UiTheme.B(ThemeToken.TextMainAlt),
         });
         var box = new ComboBox { MinWidth = 190 };
         if (item.TryGetProperty("choices", out var choices) && choices.ValueKind == JsonValueKind.Array)
@@ -743,14 +742,14 @@ public sealed class PluginSettingsDialog : WindowBase
     private void SetStatus(string text, bool ok = true)
     {
         _statusText.Text = text;
-        _statusText.Foreground = new SolidColorBrush(Color.Parse(ok ? "#7bd97b" : "#f0b0b0"));
+        _statusText.Foreground = (ok ? UiTheme.B(ThemeToken.GreenTextPlugin) : UiTheme.B(ThemeToken.RedTextPale));
     }
 
     private static Button DialogButton(string content) => new()
     {
         Content = content,
-        Background = new SolidColorBrush(Color.Parse("#333")),
-        Foreground = new SolidColorBrush(Color.Parse("#c8c8c8")),
+        Background = UiTheme.B(ThemeToken.BgChip),
+        Foreground = UiTheme.B(ThemeToken.TextOption),
         Padding = new Thickness(12, 6),
         CornerRadius = new Avalonia.CornerRadius(6),
         HorizontalContentAlignment = HorizontalAlignment.Center,
@@ -783,7 +782,7 @@ public sealed class PluginSettingsDialog : WindowBase
         panel.Children.Add(new TextBlock
         {
             Text = I18n.T("ui.plugins.privacy.whitelist.hint"),
-            Foreground = new SolidColorBrush(Color.Parse("#8a8a8a")),
+            Foreground = UiTheme.B(ThemeToken.TextSecondary),
             FontSize = 12,
             TextWrapping = TextWrapping.Wrap,
         });
@@ -920,6 +919,6 @@ public sealed class PluginSettingsDialog : WindowBase
     private void SetProgress(string text)
     {
         _statusText.Text = text;
-        _statusText.Foreground = new SolidColorBrush(Color.Parse("#9a9a9a"));
+        _statusText.Foreground = UiTheme.B(ThemeToken.TextTertiary);
     }
 }

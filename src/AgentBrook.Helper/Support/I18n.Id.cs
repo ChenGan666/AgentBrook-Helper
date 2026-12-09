@@ -7,6 +7,11 @@ internal static partial class I18n
 {
     private static Dictionary<string, string> IdCore() => new()
     {
+        ["ui.theme"] = "Tema antarmuka",
+        ["ui.theme.system"] = "Ikuti sistem",
+        ["ui.theme.dark"] = "Gelap",
+        ["ui.theme.light"] = "Terang",
+        ["ui.theme.hint"] = "Langsung berlaku, tanpa perlu memulai ulang.",
         ["onboarding.s1.naming.timeout"] = "Waktu habis (jaringan/model lambat) — coba lagi",
         ["onboarding.s1.naming.working"] = "Membuat nama…",
         ["onboarding.s1.naming.need.key"] = "Isi alamat API dan API Key di langkah sebelumnya dulu (atau ketik nama secara manual)",

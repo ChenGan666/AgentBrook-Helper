@@ -22,9 +22,9 @@ public partial class BubbleWindow
         new(@"data:image/[A-Za-z0-9.+-]+;base64,[A-Za-z0-9+/=\r\n]+",
             System.Text.RegularExpressions.RegexOptions.Compiled);
 
-    /// <summary>显示一张提示卡；openConversationOnClick=true 时点卡片打开对话窗；icon 非空时作为头像渲染在正文左侧。
+    /// <summary>显示一张提示卡（accent＝强调色令牌，用于描边与按钮底色）；openConversationOnClick=true 时点卡片打开对话窗；icon 非空时作为头像渲染在正文左侧。
     /// 返回关闭委托（移除本卡）——供双通道决策同步（卡片/toast 任一侧决议，另一侧收起）。</summary>
-    public Action ShowToast(string text, string accent, TimeSpan? autoClose,
+    public Action ShowToast(string text, ThemeToken accent, TimeSpan? autoClose,
         IEnumerable<(string Label, Action OnClick)>? actions = null, bool openConversationOnClick = false,
         string? icon = null)
     {
@@ -33,8 +33,8 @@ public partial class BubbleWindow
         EnsureAutoHeight();      // 窗口高度若被固定，恢复随内容增长，否则新卡片会被窗口底边裁掉
         var card = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#ee2a2a2a")),
-            BorderBrush = new SolidColorBrush(Color.Parse(accent)),
+            Background = UiTheme.B(ThemeToken.BgToast),
+            BorderBrush = UiTheme.B(accent),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(12),
             Padding = new Thickness(10, 8),
@@ -53,7 +53,7 @@ public partial class BubbleWindow
             Text = DataUriRe.Replace(text, "〔图片〕"),
             FontSize = 12.5,
             TextWrapping = TextWrapping.Wrap,
-            Foreground = Brushes.White,
+            Foreground = UiTheme.B(ThemeToken.TextWhite),
             VerticalAlignment = VerticalAlignment.Center,
         };
         scroll.Content = icon is null ? (Control)body : new StackPanel
@@ -77,8 +77,8 @@ public partial class BubbleWindow
                     Content = label,
                     FontSize = 12,
                     Padding = new Thickness(10, 3),
-                    Background = new SolidColorBrush(Color.Parse(accent)),
-                    Foreground = Brushes.White,
+                    Background = UiTheme.B(accent),
+                    Foreground = UiTheme.B(ThemeToken.OnAccent),
                     HorizontalContentAlignment = HorizontalAlignment.Center,
                 };
                 btn.Click += (_, _) =>
@@ -150,7 +150,7 @@ public partial class BubbleWindow
     public void ShowApprovalToast(string toolName, string? argsJson, TaskCompletionSource<ApprovalDecision> tcs)
     {
         var summary = _controller.Conversation.SummarizeApprovalPublic(toolName, argsJson);
-        var closeToast = ShowToast(summary, "#ffb340", autoClose: null,
+        var closeToast = ShowToast(summary, ThemeToken.Amber, autoClose: null,
         [
             (I18n.T("ui.approve.2"), () => tcs.TrySetResult(ApprovalDecision.Approve())),
             (I18n.T("ui.full.access"), () =>
@@ -167,7 +167,7 @@ public partial class BubbleWindow
     /// <summary>A2A 远程工具审批卡：批准 / 完全访问 / 拒绝（与本地审批同逻辑）。</summary>
     public void ShowRemoteApprovalToast(string summary, TaskCompletionSource<ApprovalDecision> tcs)
     {
-        var closeToast = ShowToast(summary, "#ffb340", autoClose: null,
+        var closeToast = ShowToast(summary, ThemeToken.Amber, autoClose: null,
         [
             (I18n.T("ui.approve.2"), () => tcs.TrySetResult(ApprovalDecision.Approve())),
             (I18n.T("ui.full.access"), () =>
@@ -183,7 +183,7 @@ public partial class BubbleWindow
     /// <summary>A2A 远程工具审批卡：气泡上直接批准/拒绝（远程处理不进主会话）。</summary>
     public void ShowApprovalToast(string summary, TaskCompletionSource<bool> tcs)
     {
-        ShowToast(summary, "#ffb340", autoClose: null,
+        ShowToast(summary, ThemeToken.Amber, autoClose: null,
         [
             (I18n.T("ui.approve.2"), () => tcs.TrySetResult(true)),
             (I18n.T("ui.reject.2"), () => tcs.TrySetResult(false)),
@@ -193,7 +193,7 @@ public partial class BubbleWindow
     /// <summary>A2A 配对确认卡：气泡上直接同意/拒绝（展示对方名称、图标与两端一致的验证码）。</summary>
     public void ShowPairingToast(string peerDisplayName, string peerIcon, string shortCode, TaskCompletionSource<bool> tcs)
     {
-        ShowToast($"{peerDisplayName} 请求配对 · 验证码 {shortCode}", "#ffb340", autoClose: null,
+        ShowToast($"{peerDisplayName} 请求配对 · 验证码 {shortCode}", ThemeToken.Amber, autoClose: null,
         [
             (I18n.T("ui.message.5"), () => tcs.TrySetResult(true)),
             (I18n.T("ui.reject.2"), () => tcs.TrySetResult(false)),
@@ -204,7 +204,7 @@ public partial class BubbleWindow
     public void ShowAskToast(string question, TaskCompletionSource<string> tcs)
     {
         var preview = question.Length > 80 ? question[..80] + "…" : question;
-        var closeToast = ShowToast(preview, "#ffb340", autoClose: null,
+        var closeToast = ShowToast(preview, ThemeToken.Amber, autoClose: null,
         [
             (I18n.T("ui.answer.2"), () => _controller.ShowConversation()),
         ]);

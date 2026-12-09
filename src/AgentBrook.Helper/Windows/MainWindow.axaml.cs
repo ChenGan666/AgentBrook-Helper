@@ -41,10 +41,10 @@ public sealed record MentionItem(string Display, string InsertText, string Icon,
         MentionItemKind.Group => GroupBrush,
         _ => Online ? OnlineBrush : OfflineBrush
     };
-    private static readonly IBrush OnlineBrush = new SolidColorBrush(Color.Parse("#34c759"));
-    private static readonly IBrush OfflineBrush = new SolidColorBrush(Color.Parse("#8e8e93"));
-    private static readonly IBrush AllBrush = new SolidColorBrush(Color.Parse("#af52de"));
-    private static readonly IBrush GroupBrush = new SolidColorBrush(Color.Parse("#5ac8fa"));
+    private static readonly IBrush OnlineBrush = UiTheme.B(ThemeToken.Green);
+    private static readonly IBrush OfflineBrush = UiTheme.B(ThemeToken.GrayStatus);
+    private static readonly IBrush AllBrush = UiTheme.B(ThemeToken.Purple);
+    private static readonly IBrush GroupBrush = UiTheme.B(ThemeToken.Cyan);
 }
 
 /// <summary>
@@ -216,7 +216,7 @@ public partial class MainWindow : Window
                         Classes = { "menuItem" },
                         Content = checkedState ? "✓  " + label : "      " + label,
                         // 选中项高亮蓝色，未选中灰色，一眼可辨当前模式
-                        Foreground = new SolidColorBrush(Color.Parse(checkedState ? "#4a9eff" : "#c8c8c8")),
+                        Foreground = (checkedState ? UiTheme.B(ThemeToken.AccentText) : UiTheme.B(ThemeToken.TextOption)),
                     };
                     b.Click += (_, _) =>
                     {
@@ -245,7 +245,7 @@ public partial class MainWindow : Window
                     panel.Children.Add(new TextBlock
                     {
                         Text = I18n.T("ui.starting"),
-                        Foreground = new SolidColorBrush(Color.Parse("#9a9a9a")),
+                        Foreground = UiTheme.B(ThemeToken.TextTertiary),
                         FontSize = 13.5,
                         Margin = new Thickness(12, 8),
                     });
@@ -263,7 +263,7 @@ public partial class MainWindow : Window
                         {
                             Text = provider.Name,
                             FontSize = 11.5,
-                            Foreground = new SolidColorBrush(Color.Parse("#8a8a8a")),
+                            Foreground = UiTheme.B(ThemeToken.TextSecondary),
                             Margin = new Thickness(12, 8, 12, 2),
                         });
                         // 对话模型组（type<4）：点选切换主模型
@@ -276,7 +276,7 @@ public partial class MainWindow : Window
                             {
                                 Classes = { "menuItem" },
                                 Content = isActive ? "✓  " + label : "      " + label,
-                                Foreground = new SolidColorBrush(Color.Parse(isActive ? "#4a9eff" : "#c8c8c8")),
+                                Foreground = (isActive ? UiTheme.B(ThemeToken.AccentText) : UiTheme.B(ThemeToken.TextOption)),
                             };
                             b.Click += (_, _) =>
                             {
@@ -301,7 +301,7 @@ public partial class MainWindow : Window
                     panel.Children.Add(new Separator
                     {
                         Margin = new Thickness(8, 6),
-                        Background = new SolidColorBrush(Color.Parse("#3f3f3f")),
+                        Background = UiTheme.B(ThemeToken.LineMenu),
                     });
                     var manage = new Button { Classes = { "menuItem" }, Content = I18n.T("ui.manage.models") };
                     manage.Click += (_, _) =>
@@ -334,7 +334,7 @@ public partial class MainWindow : Window
                     {
                         Text = provider.Name,
                         FontSize = 11.5,
-                        Foreground = new SolidColorBrush(Color.Parse("#8a8a8a")),
+                        Foreground = UiTheme.B(ThemeToken.TextSecondary),
                         Margin = new Thickness(12, 8, 12, 2),
                     });
                     // “无”项：不启用多模态子能力
@@ -343,7 +343,7 @@ public partial class MainWindow : Window
                     {
                         Classes = { "menuItem" },
                         Content = (noneActive ? "✓  " : "      ") + I18n.T("ui.none"),
-                        Foreground = new SolidColorBrush(Color.Parse(noneActive ? "#4a9eff" : "#c8c8c8")),
+                        Foreground = (noneActive ? UiTheme.B(ThemeToken.AccentText) : UiTheme.B(ThemeToken.TextOption)),
                     };
                     noneBtn.Click += (_, _) =>
                     {
@@ -361,7 +361,7 @@ public partial class MainWindow : Window
                         {
                             Classes = { "menuItem" },
                             Content = (isActive ? "✓  " : "      ") + label + $"〔{typeTag}〕",
-                            Foreground = new SolidColorBrush(Color.Parse(isActive ? "#d29922" : "#c8c8c8")),
+                            Foreground = (isActive ? UiTheme.B(ThemeToken.AmberText) : UiTheme.B(ThemeToken.TextOption)),
                         };
                         mb.Click += (_, _) =>
                         {
@@ -378,7 +378,7 @@ public partial class MainWindow : Window
                     panel.Children.Add(new TextBlock
                     {
                         Text = I18n.T("ui.no.multimodal.models.fetch.in.model.settings"),
-                        Foreground = new SolidColorBrush(Color.Parse("#9a9a9a")),
+                        Foreground = UiTheme.B(ThemeToken.TextTertiary),
                         FontSize = 13.5,
                         Margin = new Thickness(12, 8),
                     });
@@ -570,7 +570,7 @@ public partial class MainWindow : Window
             panel.Children.Add(new TextBlock
             {
                 Text = I18n.T("ui.busy.switch.sessions.after.the.current.task"),
-                Foreground = new SolidColorBrush(Color.Parse("#9a9a9a")),
+                Foreground = UiTheme.B(ThemeToken.TextTertiary),
                 FontSize = 13,
                 Margin = new Thickness(12, 8),
             });
@@ -595,7 +595,7 @@ public partial class MainWindow : Window
                 {
                     Classes = { "menuItem" },
                     Content = (isCurrent ? "✓  " : "      ") + label + "   ",
-                    Foreground = new SolidColorBrush(Color.Parse(isCurrent ? "#4a9eff" : "#c8c8c8")),
+                    Foreground = (isCurrent ? UiTheme.B(ThemeToken.AccentText) : UiTheme.B(ThemeToken.TextOption)),
                 };
                 b.Click += async (_, _) =>
                 {
@@ -613,7 +613,7 @@ public partial class MainWindow : Window
                 {
                     Text = when,
                     FontSize = 11,
-                    Foreground = new SolidColorBrush(Color.Parse("#7a7a7a")),
+                    Foreground = UiTheme.B(ThemeToken.TextFaint),
                     VerticalAlignment = VerticalAlignment.Center,
                     Margin = new Thickness(0, 0, 8, 0),
                 };
@@ -635,7 +635,7 @@ public partial class MainWindow : Window
                     {
                         Data = (StreamGeometry)Application.Current!.Resources["Icon.Close"]!,
                         Width = 14, Height = 14,
-                        Foreground = new SolidColorBrush(Color.Parse("#7a7a7a")),
+                        Foreground = UiTheme.B(ThemeToken.TextFaint),
                     },
                 };
                 ToolTip.SetTip(delBtn, I18n.T("ui.message.4"));
@@ -646,7 +646,7 @@ public partial class MainWindow : Window
                     if ((string)delBtn.Tag! != "armed")
                     {
                         delBtn.Tag = "armed";
-                        ((PathIcon)delBtn.Content!).Foreground = new SolidColorBrush(Color.Parse("#ff6b6b"));
+                        ((PathIcon)delBtn.Content!).Foreground = UiTheme.B(ThemeToken.Red);
                         ToolTip.SetTip(delBtn, I18n.T("ui.message.7"));
                         return;
                     }
@@ -665,7 +665,7 @@ public partial class MainWindow : Window
                 listPanel.Children.Add(new TextBlock
                 {
                     Text = I18n.T("ui.no.archived.sessions.yet"),
-                    Foreground = new SolidColorBrush(Color.Parse("#9a9a9a")),
+                    Foreground = UiTheme.B(ThemeToken.TextTertiary),
                     FontSize = 13,
                     Margin = new Thickness(12, 8),
                 });
@@ -677,13 +677,13 @@ public partial class MainWindow : Window
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 Content = listPanel,
             });
-            panel.Children.Add(new Separator { Margin = new Thickness(8, 6), Background = new SolidColorBrush(Color.Parse("#3f3f3f")) });
+            panel.Children.Add(new Separator { Margin = new Thickness(8, 6), Background = UiTheme.B(ThemeToken.LineMenu) });
 
             var newItem = new Button
             {
                 Classes = { "menuItem" },
                 Content = "＋  " + I18n.T("ui.new.chat"),
-                Foreground = new SolidColorBrush(Color.Parse("#c8c8c8")),
+                Foreground = UiTheme.B(ThemeToken.TextOption),
             };
             newItem.Click += async (_, _) =>
             {
@@ -698,13 +698,13 @@ public partial class MainWindow : Window
                 Classes = { "menuItem" },
                 Padding = new Thickness(10, 6),
                 Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 },
-                Foreground = new SolidColorBrush(Color.Parse("#c8c8c8")),
+                Foreground = UiTheme.B(ThemeToken.TextOption),
             };
             ((StackPanel)distillItem.Content!).Children.Add(new PathIcon
             {
                 Data = (StreamGeometry)Application.Current!.Resources["Icon.Save"]!,
                 Width = 14, Height = 14,
-                Foreground = new SolidColorBrush(Color.Parse("#c8c8c8")),
+                Foreground = UiTheme.B(ThemeToken.TextOption),
             });
             ((StackPanel)distillItem.Content!).Children.Add(new TextBlock
             {
@@ -736,7 +736,7 @@ public partial class MainWindow : Window
         {
             Text = I18n.T("ui.model.configuration.required"),
             TextWrapping = TextWrapping.Wrap,
-            Foreground = new SolidColorBrush(Color.Parse("#e5e5e5")),
+            Foreground = UiTheme.B(ThemeToken.TextNearMain),
         });
         var button = new Button { Content = I18n.T("ui.model.configuration.open.wizard") };
         button.Click += (_, _) => OnboardingWindow.ShowSingle();
@@ -747,7 +747,7 @@ public partial class MainWindow : Window
             Padding = new Thickness(16),
             Margin = new Thickness(0, 12),
             CornerRadius = new CornerRadius(10),
-            Background = new SolidColorBrush(Color.Parse("#292929")),
+            Background = UiTheme.B(ThemeToken.BgInputCard),
         };
         _chatPanel.Children.Insert(0, _modelConfigurationCard);
     }
@@ -851,7 +851,7 @@ public partial class MainWindow : Window
             {
                 Text = preview,
                 FontSize = 12,
-                Foreground = new SolidColorBrush(Color.Parse("#d29922")),
+                Foreground = UiTheme.B(ThemeToken.AmberText),
                 VerticalAlignment = VerticalAlignment.Center,
                 MaxLines = 1,
                 TextTrimming = TextTrimming.CharacterEllipsis,
@@ -865,7 +865,7 @@ public partial class MainWindow : Window
                 {
                     Data = (StreamGeometry)Application.Current!.Resources["Icon.RunNow"]!,
                     Width = 13, Height = 13,
-                    Foreground = new SolidColorBrush(Color.Parse("#d29922")),
+                    Foreground = UiTheme.B(ThemeToken.AmberText),
                 },
             };
             ToolTip.SetTip(runBtn, I18n.T("ui.queue.run.now"));
@@ -878,7 +878,7 @@ public partial class MainWindow : Window
                 {
                     Data = (StreamGeometry)Application.Current!.Resources["Icon.Close"]!,
                     Width = 12, Height = 12,
-                    Foreground = new SolidColorBrush(Color.Parse("#d29922")),
+                    Foreground = UiTheme.B(ThemeToken.AmberText),
                 },
             };
             ToolTip.SetTip(delBtn, I18n.T("ui.queue.remove"));
@@ -1443,7 +1443,7 @@ public partial class MainWindow : Window
             Text = $"{AssistantIdentity.Current} {I18n.T("ui.wants.to.perform.an.action.and.needs.your.approval")}",
             FontWeight = FontWeight.SemiBold,
             FontSize = 14,
-            Foreground = new SolidColorBrush(Color.Parse("#9a9a9a")),
+            Foreground = UiTheme.B(ThemeToken.TextTertiary),
         });
         // 提要：用户看得懂的一句人话（本地规则翻译，详见 SummarizeApproval）
         var summary = SummarizeApproval(tool, argsJson);
@@ -1453,13 +1453,13 @@ public partial class MainWindow : Window
             FontSize = 16,
             FontWeight = FontWeight.Medium,
             TextWrapping = TextWrapping.Wrap,
-            Foreground = new SolidColorBrush(Color.Parse("#f0f0f0")),
+            Foreground = UiTheme.B(ThemeToken.TextTitle),
         });
         stack.Children.Add(new TextBlock
         {
             Text = I18n.T("ui.action.type.value", tool),
             FontSize = 12,
-            Foreground = new SolidColorBrush(Color.Parse("#8a8a8a")),
+            Foreground = UiTheme.B(ThemeToken.TextSecondary),
         });
         // 原始指令默认折叠：想看细节的用户再展开
         Expander? argsExpander = null;
@@ -1468,10 +1468,10 @@ public partial class MainWindow : Window
             argsExpander = new Expander
             {
                 Classes = { "execGroup" },
-                Header = new TextBlock { Text = I18n.T("ui.view.raw.command"), FontSize = 12.5, Foreground = new SolidColorBrush(Color.Parse("#9a9a9a")) },
+                Header = new TextBlock { Text = I18n.T("ui.view.raw.command"), FontSize = 12.5, Foreground = UiTheme.B(ThemeToken.TextTertiary) },
                 Content = new Border
                 {
-                    Background = new SolidColorBrush(Color.Parse("#333333")),
+                    Background = UiTheme.B(ThemeToken.BgChip),
                     CornerRadius = new CornerRadius(8),
                     Padding = new Thickness(8, 6),
                     Child = new SelectableTextBlock
@@ -1480,7 +1480,7 @@ public partial class MainWindow : Window
                         FontSize = 12,
                         TextWrapping = TextWrapping.Wrap,
                         FontFamily = new FontFamily("Menlo, monospace"),
-                        Foreground = new SolidColorBrush(Color.Parse("#c8c8c8")),
+                        Foreground = UiTheme.B(ThemeToken.TextOption),
                     },
                 },
                 IsExpanded = false,
@@ -1508,7 +1508,7 @@ public partial class MainWindow : Window
         {
             Text = I18n.T("ui.value.will.only.run.this.after.your.approval", AssistantIdentity.Current),
             FontSize = 12,
-            Foreground = new SolidColorBrush(Color.Parse("#8a8a8a")),
+            Foreground = UiTheme.B(ThemeToken.TextSecondary),
         };
 
         ok.Click += (_, _) =>
@@ -1568,7 +1568,7 @@ public partial class MainWindow : Window
             Text = $"{AssistantIdentity.Current} {I18n.T("ui.has.a.question.for.you")}",
             FontWeight = FontWeight.SemiBold,
             FontSize = 14,
-            Foreground = new SolidColorBrush(Color.Parse("#d29922")),
+            Foreground = UiTheme.B(ThemeToken.AmberText),
         });
         stack.Children.Add(new TextBlock
         {
@@ -1576,7 +1576,7 @@ public partial class MainWindow : Window
             FontSize = 16,
             FontWeight = FontWeight.Medium,
             TextWrapping = TextWrapping.Wrap,
-            Foreground = new SolidColorBrush(Color.Parse("#f0f0f0")),
+            Foreground = UiTheme.B(ThemeToken.TextTitle),
         });
 
         // 固定宽度自动换行：长回答自动折行增高，不横向溢出
@@ -1821,7 +1821,7 @@ public partial class MainWindow : Window
                     {
                         Text = I18n.T("ui.attachment.value", a.Name),
                         FontSize = 12.5,
-                        Foreground = new SolidColorBrush(Color.Parse("#9a9a9a")),
+                        Foreground = UiTheme.B(ThemeToken.TextTertiary),
                     });
                 }
             }
@@ -1845,7 +1845,7 @@ public partial class MainWindow : Window
         {
             Text = initialText ?? "",
             TextWrapping = TextWrapping.Wrap,
-            Foreground = new SolidColorBrush(Color.Parse("#e6e6e6")),
+            Foreground = UiTheme.B(ThemeToken.TextMain),
         });
         var border = new Border
         {
@@ -1892,7 +1892,7 @@ public partial class MainWindow : Window
                 + (badge.ImagesPresent ? " " + I18n.T("ui.privacy.badge.images") : ""),
             FontSize = 11.5,
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = new SolidColorBrush(Color.Parse("#7fbf7f")),
+            Foreground = UiTheme.B(ThemeToken.GreenTextSoft),
         });
         var chip = new Border { Child = chipStack, VerticalAlignment = VerticalAlignment.Center };
         if (!string.IsNullOrEmpty(badge.MaskedPreview))
@@ -1902,7 +1902,7 @@ public partial class MainWindow : Window
             {
                 Text = I18n.T("ui.privacy.badge.hover"),
                 FontWeight = FontWeight.Medium,
-                Foreground = new SolidColorBrush(Color.Parse("#c8c8c8")),
+                Foreground = UiTheme.B(ThemeToken.TextOption),
             });
             tip.Children.Add(MarkdownView.Selectable(new SelectableTextBlock
             {
@@ -2001,7 +2001,7 @@ public partial class MainWindow : Window
             {
                 Text = answer,
                 TextWrapping = TextWrapping.Wrap,
-                Foreground = new SolidColorBrush(Color.Parse("#e6e6e6")),
+                Foreground = UiTheme.B(ThemeToken.TextMain),
             };
         }
         // 跨块多行复制：最终回答由多个文本块组成（选择无法跨块），每个块的右键菜单
@@ -2049,7 +2049,7 @@ public partial class MainWindow : Window
     /// <summary>构造一个带矢量图标和文字的轻量按钮；图标与文字统一使用同一套中性色，hover 变白。</summary>
     private static Button CreateIconButton(string iconKey, string label)
     {
-        var iconBrush = new SolidColorBrush(Color.Parse("#b0b8c4"));
+        var iconBrush = UiTheme.B(ThemeToken.TextMuted);
         var icon = new PathIcon
         {
             Data = (StreamGeometry)Application.Current!.Resources[iconKey]!,
@@ -2076,7 +2076,7 @@ public partial class MainWindow : Window
         };
         btn.PointerEntered += (_, _) =>
         {
-            var hover = new SolidColorBrush(Color.Parse("#e6e6e6"));
+            var hover = UiTheme.B(ThemeToken.TextMain);
             icon.Foreground = hover;
             text.Foreground = hover;
         };
@@ -2111,7 +2111,7 @@ public partial class MainWindow : Window
     {
         var border = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#ffe9e7")),
+            Background = UiTheme.B(ThemeToken.BgErrorBubble),
             CornerRadius = new CornerRadius(14),
             Padding = new Thickness(12, 8),
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -2120,7 +2120,7 @@ public partial class MainWindow : Window
         {
             Text = I18n.T("ui.error.value", WindowBase.IsBillingError(message) ? WindowBase.FriendlyRelayError(message) : message),
             FontSize = 13.5,
-            Foreground = new SolidColorBrush(Color.Parse("#b3261e")),
+            Foreground = UiTheme.B(ThemeToken.TextErrorBubble),
             TextWrapping = TextWrapping.Wrap,
         };
         if (WindowBase.IsBillingError(message))
@@ -2225,7 +2225,7 @@ public partial class MainWindow : Window
             Text = text.Length > 160 ? text[..160] + "…" : text,
             TextWrapping = TextWrapping.Wrap,
             FontSize = 12.5,
-            Foreground = new SolidColorBrush(Color.Parse("#9a9a9a")),
+            Foreground = UiTheme.B(ThemeToken.TextTertiary),
             Opacity = 0.85,
         };
         _startupLogContent!.Children.Add(line);
@@ -2243,7 +2243,7 @@ public partial class MainWindow : Window
             Text = text.Length > 160 ? text[..160] + "…" : text,
             TextWrapping = TextWrapping.Wrap,
             FontSize = 12.5,
-            Foreground = new SolidColorBrush(Color.Parse("#9a9a9a")),
+            Foreground = UiTheme.B(ThemeToken.TextTertiary),
             Opacity = 0.85,
         };
         _execLastLine = line.Text;
@@ -2456,12 +2456,12 @@ public partial class MainWindow : Window
                 Text = l,
                 FontSize = 12.5,
                 TextWrapping = TextWrapping.Wrap,
-                Foreground = new SolidColorBrush(Color.Parse(mark switch
+                Foreground = mark switch
                 {
-                    "done" => "#6a6a6a",
-                    "doing" => "#4a9eff",
-                    _ => "#c8c8c8",
-                })),
+                    "done" => UiTheme.B(ThemeToken.TextDone),
+                    "doing" => UiTheme.B(ThemeToken.AccentText),
+                    _ => UiTheme.B(ThemeToken.TextOption),
+                },
                 Opacity = mark == "done" ? 0.75 : 1,
             });
         }
@@ -2471,9 +2471,9 @@ public partial class MainWindow : Window
     }
 
     // ───────────────────────── 阶段导航：左侧游标圆点 + 悬停摘要卡 + 点击定位 ─────────────────────────
-    private static readonly Color StageDotDim = Color.Parse("#555555");
-    private static readonly Color StageDotActive = Color.Parse("#c8c8c8");
-    private static readonly Color StageDotHover = Color.Parse("#9ec3ff");
+    private static readonly IBrush StageDotDim = UiTheme.B(ThemeToken.DotDim);
+    private static readonly IBrush StageDotActive = UiTheme.B(ThemeToken.DotActive);
+    private static readonly IBrush StageDotHover = UiTheme.B(ThemeToken.DotHover);
 
     private const double StagePitchBase = 23;   // 常规点距（14 命中区 + 9 间距）
     private const double StageDotBase = 5;      // 常规圆点直径
@@ -2515,7 +2515,7 @@ public partial class MainWindow : Window
             {
                 Width = _dotBase,
                 Height = _dotBase,
-                Fill = new SolidColorBrush(StageDotDim),
+                Fill = StageDotDim,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             };
@@ -2553,11 +2553,11 @@ public partial class MainWindow : Window
         foreach (var (id, dot) in _stageDots)
         {
             var scale = 1.0;
-            var color = StageDotDim;
+            var brush = StageDotDim;
             if (id == _activeStageId)
             {
                 scale = 1.6;
-                color = StageDotActive;
+                brush = StageDotActive;
             }
             if (_hoverStageId != 0)
             {
@@ -2565,7 +2565,7 @@ public partial class MainWindow : Window
                 if (id == _hoverStageId)
                 {
                     scale = 1.9;
-                    color = StageDotHover;
+                    brush = StageDotHover;
                 }
                 else if (dist == 1)
                 {
@@ -2577,7 +2577,7 @@ public partial class MainWindow : Window
                 }
             }
             _dotScaleTarget[id] = scale;
-            dot.Fill = new SolidColorBrush(color);
+            dot.Fill = brush;
         }
         // 尺寸趋近动画：~16ms 步进、0.35 插值系数（≈150ms 收敛的弹性感）
         _dotAnim ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
@@ -2760,7 +2760,7 @@ public partial class MainWindow : Window
             FontSize = 12.5,
             Padding = new Thickness(4, 2),
             Background = Brushes.Transparent,
-            Foreground = new SolidColorBrush(Color.Parse("#9cc4ff")),
+            Foreground = UiTheme.B(ThemeToken.AccentTextPale),
         };
         link.Click += (_, _) =>
         {
@@ -2831,7 +2831,7 @@ public partial class MainWindow : Window
         }
         Control render;
         try { render = MarkdownView.Render(text); }
-        catch { render = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse("#e6e6e6")) }; }
+        catch { render = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = UiTheme.B(ThemeToken.TextMain) }; }
         // 历史产物：assistant 气泡内追加同一产物卡（与实时展示同构）
         if (Views.ArtifactPanel.Build(artifacts) is { } card)
         {
@@ -2919,7 +2919,7 @@ public partial class MainWindow : Window
                     HorizontalAlignment = HorizontalAlignment.Center,
                     FontSize = 12,
                     Margin = new Thickness(0, 4),
-                    Foreground = new SolidColorBrush(Color.Parse("#6f6f6f")),
+                    Foreground = UiTheme.B(ThemeToken.TextFaintDim),
                     Tag = "history",
                 });
             }
@@ -3008,8 +3008,8 @@ public partial class MainWindow : Window
             PlacementTarget = target,
             Child = new Border
             {
-                Background = new SolidColorBrush(Color.Parse("#2b2b2b")),
-                BorderBrush = new SolidColorBrush(Color.Parse("#4a4a4a")),
+                Background = UiTheme.B(ThemeToken.BgControl),
+                BorderBrush = UiTheme.B(ThemeToken.LineControl),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(4),
@@ -3109,7 +3109,7 @@ public partial class MainWindow : Window
         var chrome = Width - ClientSize.Width;   // 窗口非客户区（标题栏+边框）宽度
         var need = row.DesiredSize.Width
             + card.Padding.Left + card.Padding.Right   // 输入卡内边距 14+10
-            + 24 + chrome;                             // 外层 #252525 边距 12×2 + 边框余量
+            + 24 + chrome;                             // 外层底栏边距 12×2 + 边框余量
         // 动态最小宽度：窗口不可缩到工具行内容以下（发送按钮不再被裁切）
         var screenCap = Screens.Primary?.WorkingArea.Width ?? 1920;
         var newMin = Math.Max(560, Math.Min(Math.Ceiling(need), screenCap));
@@ -3262,8 +3262,7 @@ public partial class MainWindow : Window
     public void UpdateFullAccessVisual()
     {
         var on = _controller.FullAccess;
-        var color = Color.Parse(on ? "#d29922" : "#9a9a9a");
-        var brush = new SolidColorBrush(color);
+        var brush = on ? UiTheme.B(ThemeToken.AmberText) : UiTheme.B(ThemeToken.TextTertiary);
         var text = this.FindControl<TextBlock>("FullAccessText");
         var icon = this.FindControl<PathIcon>("FullAccessIcon");
         if (text is not null)
@@ -3836,7 +3835,7 @@ public partial class MainWindow : Window
                 Text = Cut(att.DisplayName, 20),
                 VerticalAlignment = VerticalAlignment.Center,
                 FontSize = 12.5,
-                Foreground = new SolidColorBrush(Color.Parse("#d5d5d5")),
+                Foreground = UiTheme.B(ThemeToken.TextChoice),
             });
             var close = new Button
             {
@@ -3844,7 +3843,7 @@ public partial class MainWindow : Window
                 Classes = { "toolChip" },
                 Padding = new Thickness(4, 0),
                 FontSize = 13,
-                Foreground = new SolidColorBrush(Color.Parse("#9a9a9a")),
+                Foreground = UiTheme.B(ThemeToken.TextTertiary),
             };
             var attRef = att;
             close.Click += (_, _) =>

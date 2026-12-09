@@ -210,7 +210,7 @@ public partial class MainWindow
         }
 
         _inputVoiceBusy = true;
-        var transcribeToastClose = App.Controller.Bubble?.ShowToast(I18n.T("ui.voice.transcribing"), "#4a9eff", null);
+        var transcribeToastClose = App.Controller.Bubble?.ShowToast(I18n.T("ui.voice.transcribing"), ThemeToken.AccentFill, null);
         try
         {
             // 转写（sherpa 原生推理）同样后台执行：同步解码在 UI 线程会卡住整窗，
@@ -251,5 +251,5 @@ public partial class MainWindow
         }
     }
 
-    private void ShowVoiceHint(string text) => App.Controller.Bubble?.ShowToast(text, "#ffb340", TimeSpan.FromSeconds(3.5));
+    private void ShowVoiceHint(string text) => App.Controller.Bubble?.ShowToast(text, ThemeToken.Amber, TimeSpan.FromSeconds(3.5));
 }

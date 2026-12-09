@@ -42,7 +42,7 @@
             <!-- 外圈光晕（呼吸动画；83x83，比主体大，留在气泡区内不裁剪） -->
             <Ellipse x:Name="GlowOuter" Width="83" Height="83"
                      HorizontalAlignment="Center" VerticalAlignment="Center"
-                     Fill="#4a9eff" Opacity="0.22">
+                     Fill="{DynamicResource AbBrush.AccentFill}" Opacity="0.22">
                 <Ellipse.Styles>
                     <Style Selector="Ellipse">
                         <Style.Animations>
@@ -61,8 +61,8 @@
                      HorizontalAlignment="Center" VerticalAlignment="Center">
                 <Ellipse.Fill>
                     <LinearGradientBrush StartPoint="0%,0%" EndPoint="60%,100%">
-                        <GradientStop Color="#6bb9ff" Offset="0"/>
-                        <GradientStop Color="#2f7bff" Offset="1"/>
+                        <GradientStop Color="{DynamicResource AbColor.BubbleTop}" Offset="0"/>
+                        <GradientStop Color="{DynamicResource AbColor.Accent}" Offset="1"/>
                     </LinearGradientBrush>
                 </Ellipse.Fill>
             </Ellipse>
@@ -72,16 +72,16 @@
                  与光晕 83 之间）；不参与命中（IsHitTestVisible=False），不影响拖拽/语音判定 -->
             <Ellipse x:Name="InitTrack" Width="80" Height="80"
                      HorizontalAlignment="Center" VerticalAlignment="Center"
-                     Stroke="#26ffffff" StrokeThickness="3" IsVisible="False" IsHitTestVisible="False"/>
+                     Stroke="{DynamicResource AbBrush.BubbleTrack}" StrokeThickness="3" IsVisible="False" IsHitTestVisible="False"/>
             <Path x:Name="InitRing" Width="80" Height="80"
                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                  Stroke="#eaf6ff" StrokeThickness="3"
+                  Stroke="{DynamicResource AbBrush.BubbleRing}" StrokeThickness="3"
                   IsVisible="False" IsHitTestVisible="False"/>
 
             <!-- 工作呼吸层：半透明白膜随思考起伏（Thinking/CallingTool 时可见） -->
             <Ellipse x:Name="WorkOverlay" Width="70" Height="70"
                      HorizontalAlignment="Center" VerticalAlignment="Center"
-                     Fill="#40ffffff" IsVisible="False">
+                     Fill="{DynamicResource AbBrush.BubbleWorkOverlay}" IsVisible="False">
                 <Ellipse.Styles>
                     <Style Selector="Ellipse">
                         <Style.Animations>
@@ -99,7 +99,7 @@
                  RenderTransform 的 CenterX/CenterY（等效绕 0,0 转），齿轮自转会偏轴 -->
             <Path x:Name="BubbleIcon" Width="27" Height="27"
                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                  Fill="#ffffff" Stretch="Uniform"/>
+                  Fill="{DynamicResource AbBrush.OnAccent}" Stretch="Uniform"/>
 
             <!-- 语音波形（录音态，doc/Voice/06）：5 根白条在主体下缘，振幅响应麦克风电平。
                  逐帧改 Height（DispatcherTimer），不依赖 RotateTransform 语义（项目既有教训）；
@@ -107,11 +107,11 @@
             <StackPanel x:Name="VoiceWave" Orientation="Horizontal" Spacing="3"
                         HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18"
                         IsVisible="False" IsHitTestVisible="False">
-                <Rectangle Width="4" Height="3" RadiusX="2" RadiusY="2" Fill="#ddffffff"/>
-                <Rectangle Width="4" Height="3" RadiusX="2" RadiusY="2" Fill="#ddffffff"/>
-                <Rectangle Width="4" Height="3" RadiusX="2" RadiusY="2" Fill="#ddffffff"/>
-                <Rectangle Width="4" Height="3" RadiusX="2" RadiusY="2" Fill="#ddffffff"/>
-                <Rectangle Width="4" Height="3" RadiusX="2" RadiusY="2" Fill="#ddffffff"/>
+                <Rectangle Width="4" Height="3" RadiusX="2" RadiusY="2" Fill="{DynamicResource AbBrush.BubbleWave}"/>
+                <Rectangle Width="4" Height="3" RadiusX="2" RadiusY="2" Fill="{DynamicResource AbBrush.BubbleWave}"/>
+                <Rectangle Width="4" Height="3" RadiusX="2" RadiusY="2" Fill="{DynamicResource AbBrush.BubbleWave}"/>
+                <Rectangle Width="4" Height="3" RadiusX="2" RadiusY="2" Fill="{DynamicResource AbBrush.BubbleWave}"/>
+                <Rectangle Width="4" Height="3" RadiusX="2" RadiusY="2" Fill="{DynamicResource AbBrush.BubbleWave}"/>
             </StackPanel>
         </Panel>
 

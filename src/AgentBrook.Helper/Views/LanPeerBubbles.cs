@@ -340,7 +340,7 @@ internal static class LanPeerLayout
 internal sealed class LanPeerAvatar : Border
 {
     private const double BaseSize = LanPeerBubbleOptions.ExpandedSize;
-    private static readonly IBrush MoreBackground = new SolidColorBrush(Color.Parse("#6f8fb8"));
+    private static readonly IBrush MoreBackground = UiTheme.B(ThemeToken.PeerMoreBg);
 
     private readonly ScaleTransform _scale = new();
     private readonly TextBlock _text;
@@ -367,7 +367,7 @@ internal sealed class LanPeerAvatar : Border
         Height = BaseSize;
         Background = Brushes.Transparent;
         CornerRadius = new CornerRadius(BaseSize / 2);
-        BoxShadow = BoxShadows.Parse("0 1 3 0 #40000000");
+        BoxShadow = UiTheme.PeerShadow;
         ClipToBounds = true;
         RenderTransformOrigin = RelativePoint.Center;
         RenderTransform = _scale;
@@ -377,7 +377,7 @@ internal sealed class LanPeerAvatar : Border
         {
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = Brushes.White,
+            Foreground = UiTheme.B(ThemeToken.OnAccent),
             FontSize = isMore ? 11 : 14,
             FontWeight = isMore ? FontWeight.SemiBold : FontWeight.Normal,
         };
@@ -390,7 +390,7 @@ internal sealed class LanPeerAvatar : Border
         };
         _person = new Avalonia.Controls.Shapes.Path
         {
-            Fill = Brushes.White,
+            Fill = UiTheme.B(ThemeToken.OnAccent),
             Stretch = Stretch.Uniform,
             Margin = new Thickness(12),
             IsVisible = false,
@@ -677,7 +677,7 @@ internal sealed class LanPeerBubbleController : IDisposable
         _pointerInside = pointerInside;
         _hoverPad = new Ellipse
         {
-            Fill = new SolidColorBrush(Color.FromArgb(1, 255, 255, 255)),   // 近透明但可命中（macOS 全透明像素会穿透）
+            Fill = UiTheme.B(ThemeToken.HitTestFill),   // 近透明但可命中（macOS 全透明像素会穿透）
             IsVisible = false,
         };
         _hoverLayer.Children.Add(_hoverPad);

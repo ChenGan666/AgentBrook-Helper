@@ -3,13 +3,12 @@
         xmlns:local="using:AgentBrook.Helper.Windows"
         xmlns:views="using:AgentBrook.Helper.Views"
         x:Class="AgentBrook.Helper.Windows.MainWindow"
-        RequestedThemeVariant="Dark"
         Title="Brook 助手"
         Icon="avares://AgentBrook.Helper/Assets/app-icon.png"
         Width="520" Height="800"
         MinWidth="560" MinHeight="560"
         WindowStartupLocation="CenterScreen"
-        Background="#1f1f1f"
+        Background="{DynamicResource AbBrush.BgWindow}"
         FontFamily="PingFang SC, Hiragino Sans GB, Microsoft YaHei">
 
     <Window.Styles>
@@ -21,30 +20,30 @@
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
         </Style>
         <Style Selector="Button.iconBtn:pointerover">
-            <Setter Property="Background" Value="#333333"/>
+            <Setter Property="Background" Value="{DynamicResource AbBrush.BgHover}"/>
         </Style>
         <!-- 图标按钮激活态（任务产物面板展开时按钮点亮） -->
         <Style Selector="Button.iconBtn.active">
-            <Setter Property="Background" Value="#333333"/>
+            <Setter Property="Background" Value="{DynamicResource AbBrush.BgHover}"/>
         </Style>
         <!-- 顶栏「有新版本」按钮：绿底 + 黑色图标（仅在检测到新版本时出现） -->
         <Style Selector="Button.updateBtn">
-            <Setter Property="Background" Value="#13D2B5"/>
+            <Setter Property="Background" Value="{DynamicResource AbBrush.Update}"/>
             <Setter Property="Padding" Value="8"/>
             <Setter Property="CornerRadius" Value="8"/>
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
         <Style Selector="Button.updateBtn:pointerover">
-            <Setter Property="Background" Value="#2FE3C7"/>
+            <Setter Property="Background" Value="{DynamicResource AbBrush.UpdateHover}"/>
         </Style>
         <Style Selector="Button.updateBtn:pressed /template/ ContentPresenter">
-            <Setter Property="Background" Value="#0FBF9F"/>
+            <Setter Property="Background" Value="{DynamicResource AbBrush.UpdatePressed}"/>
         </Style>
 
         <!-- 用户消息（右对齐胶囊） -->
         <Style Selector="Border.userBubble">
-            <Setter Property="Background" Value="#393939"/>
+            <Setter Property="Background" Value="{DynamicResource AbBrush.BgUserBubble}"/>
             <Setter Property="CornerRadius" Value="16,16,4,16"/>
             <Setter Property="Padding" Value="10,9"/>
             <Setter Property="Margin" Value="64,0,0,0"/>
@@ -52,14 +51,14 @@
             <Setter Property="MaxWidth" Value="400"/>
         </Style>
         <Style Selector="Border.userBubble > TextBlock">
-            <Setter Property="Foreground" Value="#f0f0f0"/>
+            <Setter Property="Foreground" Value="{DynamicResource AbBrush.TextTitle}"/>
             <Setter Property="FontSize" Value="15"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
 
         <!-- 助手内容（左，直接排在暗底上） -->
         <Style Selector="Border.assistantBlock">
-            <Setter Property="Background" Value="#2b2b2b"/>
+            <Setter Property="Background" Value="{DynamicResource AbBrush.BgAssistantBubble}"/>
             <Setter Property="CornerRadius" Value="4,14,14,14"/>
             <Setter Property="Padding" Value="10,10"/>
             <Setter Property="Margin" Value="0,0,48,0"/>
@@ -69,7 +68,7 @@
 
         <!-- 过程行（思考/工具/结果，弱化灰） -->
         <Style Selector="TextBlock.procLine">
-            <Setter Property="Foreground" Value="#8a8a8a"/>
+            <Setter Property="Foreground" Value="{DynamicResource AbBrush.TextSecondary}"/>
             <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="Margin" Value="2,0"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
@@ -77,27 +76,27 @@
 
         <!-- 错误 -->
         <Style Selector="Border.errorBox">
-            <Setter Property="Background" Value="#33231f"/>
+            <Setter Property="Background" Value="{DynamicResource AbBrush.BgErrorBox}"/>
             <Setter Property="CornerRadius" Value="12"/>
             <Setter Property="Padding" Value="10,8"/>
             <Setter Property="HorizontalAlignment" Value="Center"/>
         </Style>
         <Style Selector="Border.errorBox > TextBlock">
-            <Setter Property="Foreground" Value="#ff8a80"/>
+            <Setter Property="Foreground" Value="{DynamicResource AbBrush.RedText}"/>
             <Setter Property="FontSize" Value="13"/>
         </Style>
 
         <!-- HITL 卡片 -->
         <Style Selector="Border.card">
-            <Setter Property="Background" Value="#262626"/>
-            <Setter Property="BorderBrush" Value="#5a5a5a"/>
+            <Setter Property="Background" Value="{DynamicResource AbBrush.BgCardHilite}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AbBrush.LineHilite}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="12"/>
             <Setter Property="Padding" Value="10"/>
             <Setter Property="Margin" Value="0,0,24,0"/>
         </Style>
         <Style Selector="Border.card.ask">
-            <Setter Property="BorderBrush" Value="#8a6d1d"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AbBrush.LineAmber}"/>
         </Style>
         <Style Selector="Border.card.resolved">
             <Setter Property="Opacity" Value="0.55"/>
@@ -105,8 +104,8 @@
         </Style>
         <!-- 审批卡按钮：主行动=主蓝；高级授权=琥珀描边；拒绝=中性次级 -->
         <Style Selector="Button.actionOk">
-            <Setter Property="Background" Value="#2f7bff"/>
-            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="{DynamicResource AbBrush.Accent}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AbBrush.OnAccent}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="Padding" Value="18,8"/>
@@ -114,54 +113,54 @@
             <Setter Property="BorderThickness" Value="0"/>
         </Style>
         <Style Selector="Button.actionOk:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#4a8cff"/>
+            <Setter Property="Background" Value="{DynamicResource AbBrush.AccentHover}"/>
         </Style>
         <Style Selector="Button.actionOk:pressed /template/ ContentPresenter">
-            <Setter Property="Background" Value="#1f66e0"/>
+            <Setter Property="Background" Value="{DynamicResource AbBrush.AccentPressed}"/>
         </Style>
         <Style Selector="Button.actionFull">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#d29922"/>
+            <Setter Property="Foreground" Value="{DynamicResource AbBrush.AmberText}"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="Padding" Value="18,8"/>
             <Setter Property="CornerRadius" Value="9"/>
-            <Setter Property="BorderBrush" Value="#8a6d1d"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AbBrush.LineAmber}"/>
             <Setter Property="BorderThickness" Value="1"/>
         </Style>
         <Style Selector="Button.actionFull:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#3a3220"/>
+            <Setter Property="Background" Value="{DynamicResource AbBrush.BgAmberHover}"/>
         </Style>
         <Style Selector="Button.actionNo">
-            <Setter Property="Background" Value="#2b2b2b"/>
-            <Setter Property="Foreground" Value="#e6e6e6"/>
+            <Setter Property="Background" Value="{DynamicResource AbBrush.BgControl}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AbBrush.TextMain}"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="Padding" Value="18,8"/>
             <Setter Property="CornerRadius" Value="9"/>
-            <Setter Property="BorderBrush" Value="#4a4a4a"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AbBrush.LineControl}"/>
             <Setter Property="BorderThickness" Value="1"/>
         </Style>
         <Style Selector="Button.actionNo:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#383838"/>
+            <Setter Property="Background" Value="{DynamicResource AbBrush.BgHoverStrong}"/>
         </Style>
         <Style Selector="Button.choiceChip">
-            <Setter Property="Background" Value="#2b2b2b"/>
-            <Setter Property="Foreground" Value="#d5d5d5"/>
-            <Setter Property="BorderBrush" Value="#4a4a4a"/>
+            <Setter Property="Background" Value="{DynamicResource AbBrush.BgControl}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AbBrush.TextChoice}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AbBrush.LineControl}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="14"/>
             <Setter Property="Padding" Value="14,7"/>
             <Setter Property="FontSize" Value="13.5"/>
         </Style>
         <Style Selector="Button.choiceChip:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#383838"/>
-            <Setter Property="BorderBrush" Value="#8a6d1d"/>
-            <Setter Property="Foreground" Value="#f0f0f0"/>
+            <Setter Property="Background" Value="{DynamicResource AbBrush.BgHoverStrong}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AbBrush.LineAmber}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AbBrush.TextTitle}"/>
         </Style>
         <!-- 输入框：任何状态（聚焦/悬停）都保持透明无边框 -->
         <Style Selector="TextBox.plainInput">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="CaretBrush" Value="#2f7bff"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource AbBrush.Accent}"/>
         </Style>
         <Style Selector="TextBox.plainInput:focus /template/ Border#PART_BorderElement">
             <Setter Property="Background" Value="Transparent"/>
@@ -175,19 +174,19 @@
         <!-- 输入区工具行：附加/开关类小按钮 -->
         <Style Selector="Button.toolChip">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#9a9a9a"/>
+            <Setter Property="Foreground" Value="{DynamicResource AbBrush.TextTertiary}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="Padding" Value="9,6"/>
             <Setter Property="CornerRadius" Value="8"/>
             <Setter Property="BorderThickness" Value="0"/>
         </Style>
         <Style Selector="Button.toolChip:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#333333"/>
+            <Setter Property="Background" Value="{DynamicResource AbBrush.BgHover}"/>
         </Style>
         <!-- 下拉菜单项 -->
         <Style Selector="Button.menuItem">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#e6e6e6"/>
+            <Setter Property="Foreground" Value="{DynamicResource AbBrush.TextMain}"/>
             <Setter Property="FontSize" Value="13.5"/>
             <Setter Property="Padding" Value="12,8"/>
             <Setter Property="CornerRadius" Value="7"/>
@@ -196,17 +195,17 @@
             <Setter Property="HorizontalContentAlignment" Value="Left"/>
         </Style>
         <Style Selector="Button.menuItem:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#383838"/>
+            <Setter Property="Background" Value="{DynamicResource AbBrush.BgHoverStrong}"/>
         </Style>
         <!-- 附件 chip -->
         <Style Selector="Border.attachChip">
-            <Setter Property="Background" Value="#333333"/>
+            <Setter Property="Background" Value="{DynamicResource AbBrush.BgChip}"/>
             <Setter Property="CornerRadius" Value="8"/>
             <Setter Property="Padding" Value="6,4"/>
         </Style>
         <!-- 发送按钮：白底黑箭头方块 -->
         <Style Selector="Button.sendBtn">
-            <Setter Property="Background" Value="#f0f0f0"/>
+            <Setter Property="Background" Value="{DynamicResource AbBrush.SendBg}"/>
             <Setter Property="CornerRadius" Value="10"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="0"/>
@@ -214,10 +213,10 @@
             <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
         <Style Selector="Button.sendBtn:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#ffffff"/>
+            <Setter Property="Background" Value="{DynamicResource AbBrush.SendBgHover}"/>
         </Style>
         <Style Selector="Button.sendBtn:pressed /template/ ContentPresenter">
-            <Setter Property="Background" Value="#d8d8d8"/>
+            <Setter Property="Background" Value="{DynamicResource AbBrush.SendBgPressed}"/>
         </Style>
         <!-- 紧凑折叠组（原始指令 / 执行过程） -->
         <Style Selector="Expander.execGroup">
@@ -238,8 +237,8 @@
     <Grid RowDefinitions="Auto,*,Auto">
 
         <!-- 顶栏 -->
-        <Border Grid.Row="0" Background="#252525" Padding="14,10"
-                BorderBrush="#333333" BorderThickness="0,0,0,1">
+        <Border Grid.Row="0" Background="{DynamicResource AbBrush.BgBar}" Padding="14,10"
+                BorderBrush="{DynamicResource AbBrush.Line}" BorderThickness="0,0,0,1">
             <DockPanel>
                 <StackPanel Orientation="Horizontal" Spacing="4" DockPanel.Dock="Right" VerticalAlignment="Center">
                     <Button x:Name="A2ABtn" Classes="iconBtn" ToolTip.Tip="打开 A2A 协作会话">
@@ -258,16 +257,16 @@
                     <!-- 新版本可用：绿底黑色下载图标，悬停看说明，点击走气泡同一更新流程（无新版本时隐藏） -->
                     <Button x:Name="UpdateBtn" Classes="updateBtn" IsVisible="False"
                             ToolTip.Placement="Bottom" ToolTip.ShowDelay="150">
-                        <PathIcon Data="{StaticResource Icon.Download}" Width="16" Height="16" Foreground="#111111"/>
+                        <PathIcon Data="{StaticResource Icon.Download}" Width="16" Height="16" Foreground="{DynamicResource AbBrush.IconOnLight}"/>
                     </Button>
                 </StackPanel>
                 <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="10" VerticalAlignment="Center">
                     <!-- 状态已移至窗口标题，胶囊保留元素（隐藏）以兼容旧逻辑 -->
-                    <Border x:Name="StatusPill" CornerRadius="6" Padding="8,3" Background="#2b2b2b" IsVisible="False">
-                        <TextBlock x:Name="StatusText" Text="启动中…" FontSize="12.5" Foreground="#9a9a9a"/>
+                    <Border x:Name="StatusPill" CornerRadius="6" Padding="8,3" Background="{DynamicResource AbBrush.BgControl}" IsVisible="False">
+                        <TextBlock x:Name="StatusText" Text="启动中…" FontSize="12.5" Foreground="{DynamicResource AbBrush.TextTertiary}"/>
                     </Border>
                     <!-- Token 统计移至会话内展示，顶栏不再显示 -->
-                    <TextBlock Grid.Column="1" x:Name="TokenText" Text="" FontSize="12" Foreground="#8a8a8a"
+                    <TextBlock Grid.Column="1" x:Name="TokenText" Text="" FontSize="12" Foreground="{DynamicResource AbBrush.TextSecondary}"
                                VerticalAlignment="Center" IsVisible="False"/>
                     <!-- 会话切换器：助手名 + 当前会话标题，点击弹出会话列表 -->
                     <Button Grid.Column="0" Grid.ColumnSpan="3" x:Name="SessionBtn" Background="Transparent" Padding="6,3" CornerRadius="6"
@@ -275,10 +274,10 @@
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                             <!-- 助手名已在窗口标题中显示，会话按钮只留会话标题 -->
                             <TextBlock x:Name="AgentNameText" Text="Brook" FontSize="15" FontWeight="SemiBold"
-                                       VerticalAlignment="Center" Foreground="#e6e6e6"
+                                       VerticalAlignment="Center" Foreground="{DynamicResource AbBrush.TextMain}"
                                        TextTrimming="CharacterEllipsis" MaxWidth="150" IsVisible="False"/>
                             <TextBlock Grid.Column="1" x:Name="SessionTitleText" Text="" FontSize="12.5" VerticalAlignment="Center"
-                                       Foreground="#8a8a8a" TextTrimming="CharacterEllipsis"/>
+                                       Foreground="{DynamicResource AbBrush.TextSecondary}" TextTrimming="CharacterEllipsis"/>
                         </Grid>
                     </Button>
                 </Grid>
@@ -295,21 +294,21 @@
             <Border x:Name="StageHoverCard" Grid.ColumnSpan="2" IsVisible="False"
                     Width="340" MaxWidth="440" HorizontalAlignment="Left" VerticalAlignment="Top"
                     CornerRadius="14" Padding="16,12" BorderThickness="1"
-                    BorderBrush="#3d3d3d" Background="#2b2b2b">
+                    BorderBrush="{DynamicResource AbBrush.LineHoverCard}" Background="{DynamicResource AbBrush.BgControl}">
                 <StackPanel Spacing="6">
-                    <TextBlock x:Name="StageCardTitle" FontSize="13.5" Foreground="#e6e6e6"
+                    <TextBlock x:Name="StageCardTitle" FontSize="13.5" Foreground="{DynamicResource AbBrush.TextMain}"
                                TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock x:Name="StageCardMeta" FontSize="11" Foreground="#8a8a8a"
+                    <TextBlock x:Name="StageCardMeta" FontSize="11" Foreground="{DynamicResource AbBrush.TextSecondary}"
                                TextTrimming="CharacterEllipsis"/>
-                    <TextBlock x:Name="StageCardText" FontSize="12.5" Foreground="#b8b8b8"
+                    <TextBlock x:Name="StageCardText" FontSize="12.5" Foreground="{DynamicResource AbBrush.TextHoverCard}"
                                TextWrapping="Wrap" MaxLines="6" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </Border>
         </Grid>
 
         <!-- 输入区：大圆角容器，上输入下工具行 -->
-        <Border Grid.Row="2" Background="#252525" Padding="12,8,12,12">
-            <Border x:Name="InputCardBorder" CornerRadius="16" Background="#292929" BorderBrush="#3a3a3a"
+        <Border Grid.Row="2" Background="{DynamicResource AbBrush.BgBar}" Padding="12,8,12,12">
+            <Border x:Name="InputCardBorder" CornerRadius="16" Background="{DynamicResource AbBrush.BgInputCard}" BorderBrush="{DynamicResource AbBrush.LineCard}"
                     BorderThickness="1" Padding="14,8,10,8">
                 <Grid RowDefinitions="Auto,*,Auto" RowSpacing="4">
                     <!-- WrapPanel 无 Spacing：间距由 attachChip 子项 Margin 模拟（见 RenderAttachmentBar） -->
@@ -319,7 +318,7 @@
                     <StackPanel Grid.Row="0" x:Name="QueueList" Spacing="4" Margin="0,0,0,2"
                                 IsVisible="False"/>
                     <TextBox Grid.Row="1" x:Name="InputBox" Classes="plainInput" Watermark="输入消息，@ 选 Helper、# 选群组，Ctrl+Enter 发送"
-                             FontSize="14.5" Foreground="#e6e6e6" Background="Transparent"
+                             FontSize="14.5" Foreground="{DynamicResource AbBrush.TextMain}" Background="Transparent"
                              BorderThickness="0" MinHeight="40" MaxHeight="200" Padding="4,6"
                              TextWrapping="Wrap" AcceptsReturn="True" KeyDown="OnInputKeyDown"/>
                     <Grid Grid.Row="2" x:Name="InputToolRow" ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="4">
@@ -345,11 +344,11 @@
                                 <StackPanel x:Name="TtsBars" Orientation="Horizontal" Spacing="2"
                                             HorizontalAlignment="Center" VerticalAlignment="Center"
                                             IsVisible="False" IsHitTestVisible="False">
-                                    <Rectangle Width="2.5" Height="3" RadiusX="1.25" RadiusY="1.25" Fill="#7cc4ff"/>
-                                    <Rectangle Width="2.5" Height="3" RadiusX="1.25" RadiusY="1.25" Fill="#7cc4ff"/>
-                                    <Rectangle Width="2.5" Height="3" RadiusX="1.25" RadiusY="1.25" Fill="#7cc4ff"/>
-                                    <Rectangle Width="2.5" Height="3" RadiusX="1.25" RadiusY="1.25" Fill="#7cc4ff"/>
-                                    <Rectangle Width="2.5" Height="3" RadiusX="1.25" RadiusY="1.25" Fill="#7cc4ff"/>
+                                    <Rectangle Width="2.5" Height="3" RadiusX="1.25" RadiusY="1.25" Fill="{DynamicResource AbBrush.TtsBar}"/>
+                                    <Rectangle Width="2.5" Height="3" RadiusX="1.25" RadiusY="1.25" Fill="{DynamicResource AbBrush.TtsBar}"/>
+                                    <Rectangle Width="2.5" Height="3" RadiusX="1.25" RadiusY="1.25" Fill="{DynamicResource AbBrush.TtsBar}"/>
+                                    <Rectangle Width="2.5" Height="3" RadiusX="1.25" RadiusY="1.25" Fill="{DynamicResource AbBrush.TtsBar}"/>
+                                    <Rectangle Width="2.5" Height="3" RadiusX="1.25" RadiusY="1.25" Fill="{DynamicResource AbBrush.TtsBar}"/>
                                 </StackPanel>
                             </Panel>
                         </Button>
@@ -368,21 +367,21 @@
                         <Button Grid.Column="6" x:Name="SendBtn" Classes="sendBtn"
                                 Width="34" Height="34" Margin="6,0,0,0" ToolTip.Tip="发送">
                             <Panel>
-                                <PathIcon x:Name="SendIcon" Data="{StaticResource Icon.Send}" Width="16" Height="16" Foreground="#111111"/>
-                                <PathIcon x:Name="StopIcon" Data="M6 6h12v12H6z" Width="14" Height="14" Foreground="#111111" IsVisible="False"/>
+                                <PathIcon x:Name="SendIcon" Data="{StaticResource Icon.Send}" Width="16" Height="16" Foreground="{DynamicResource AbBrush.SendIcon}"/>
+                                <PathIcon x:Name="StopIcon" Data="M6 6h12v12H6z" Width="14" Height="14" Foreground="{DynamicResource AbBrush.SendIcon}" IsVisible="False"/>
                             </Panel>
                         </Button>
                     </Grid>
 
                     <!-- 语音输入录音覆盖层（doc/Voice/06）：按住 InputBox 450ms 进入录音态时显示，
                          文案运行时由 I18n 设置；IsHitTestVisible=False 不影响输入框交互 -->
-                    <Border Grid.Row="0" Grid.RowSpan="3" x:Name="VoiceOverlay" Background="#cc202020"
+                    <Border Grid.Row="0" Grid.RowSpan="3" x:Name="VoiceOverlay" Background="{DynamicResource AbBrush.BgVoiceOverlay}"
                             CornerRadius="12" IsVisible="False" IsHitTestVisible="False">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
                             <TextBlock x:Name="VoiceOverlayText" FontSize="15" FontWeight="SemiBold"
-                                       Foreground="#ff8a80" HorizontalAlignment="Center"/>
+                                       Foreground="{DynamicResource AbBrush.RedText}" HorizontalAlignment="Center"/>
                             <TextBlock x:Name="VoiceOverlaySubText" FontSize="12"
-                                       Foreground="#9a9a9a" HorizontalAlignment="Center"/>
+                                       Foreground="{DynamicResource AbBrush.TextTertiary}" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -393,9 +392,9 @@
              ↑↓ 选择、Enter/空格/点击 选中插入 @名称，Esc 关闭 -->
         <Popup x:Name="MentionPopup" PlacementTarget="{Binding #InputBox}" Placement="Top"
                IsLightDismissEnabled="False" HorizontalOffset="4">
-            <Border Background="#2b2b2b" BorderBrush="#3f3f3f" BorderThickness="1" CornerRadius="10"
+            <Border Background="{DynamicResource AbBrush.BgControl}" BorderBrush="{DynamicResource AbBrush.LineMenu}" BorderThickness="1" CornerRadius="10"
                     Padding="4" MinWidth="250" MaxWidth="330" Margin="0,0,0,6"
-                    BoxShadow="0 6 18 #55000000">
+                    BoxShadow="{DynamicResource AbShadow.Popup}">
                 <ListBox x:Name="MentionList" MaxHeight="236" Background="Transparent"
                          BorderThickness="0" Padding="2">
                     <ListBox.Styles>
@@ -406,10 +405,10 @@
                             <Setter Property="CornerRadius" Value="7"/>
                         </Style>
                         <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter">
-                            <Setter Property="Background" Value="#26ffffff"/>
+                            <Setter Property="Background" Value="{DynamicResource AbBrush.BgMenuHover}"/>
                         </Style>
                         <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
-                            <Setter Property="Background" Value="#3d6bb9ff"/>
+                            <Setter Property="Background" Value="{DynamicResource AbBrush.BgMenuSelected}"/>
                         </Style>
                     </ListBox.Styles>
                     <ListBox.ItemTemplate>
@@ -417,11 +416,11 @@
                             <Panel>
                                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                     <views:PeerIconView Icon="{Binding Icon}" Size="15" VerticalAlignment="Center"/>
-                                    <TextBlock Text="{Binding Display}" FontSize="13.5" Foreground="#e6e6e6" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding Display}" FontSize="13.5" Foreground="{DynamicResource AbBrush.TextMain}" VerticalAlignment="Center"/>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Right" VerticalAlignment="Center">
                                     <Ellipse Width="7" Height="7" Fill="{Binding StatusBrush}"/>
-                                    <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="#9a9a9a" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{DynamicResource AbBrush.TextTertiary}" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Panel>
                         </DataTemplate>

@@ -163,7 +163,7 @@ public sealed class GroupAutoTalkProcessor
         {
             _assistant.Bubble?.ShowToast(
                 $"💬 {group}｜{sender}{body}",
-                "#4a9eff",
+                ThemeToken.AccentFill,
                 autoClose: TimeSpan.FromSeconds(8),
                 actions: new[]
                 {

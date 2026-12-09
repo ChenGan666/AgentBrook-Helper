@@ -156,7 +156,7 @@ public sealed class AssistantController : IBrookInteraction
                 }
                 Bubble.ShowToast(
                     $"发现新版本 {info.Version}{notes}",
-                    "#4a9eff",
+                    ThemeToken.AccentFill,
                     autoClose: TimeSpan.FromMinutes(10),
                     actions: new[]
                     {
@@ -467,7 +467,7 @@ public sealed class AssistantController : IBrookInteraction
         }
 
         Dispatcher.UIThread.Post(() =>
-            Bubble?.ShowToast(text, "#4a9eff", TimeSpan.FromSeconds(15), openConversationOnClick: true));
+            Bubble?.ShowToast(text, ThemeToken.AccentFill, TimeSpan.FromSeconds(15), openConversationOnClick: true));
     }
 
     public void Shutdown()
@@ -888,7 +888,7 @@ public sealed class AssistantController : IBrookInteraction
             // 气泡弹出提示卡：新增/下架摘要，自动关闭；点击不弹对话窗
             var summary = I18n.T("models.refreshed", string.Join("；", changes));
             Dispatcher.UIThread.Post(() =>
-                Bubble?.ShowToast(summary, "#4a9eff", autoClose: TimeSpan.FromSeconds(15)));
+                Bubble?.ShowToast(summary, ThemeToken.AccentFill, autoClose: TimeSpan.FromSeconds(15)));
         }
         catch (Exception ex)
         {

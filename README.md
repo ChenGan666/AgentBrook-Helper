@@ -167,6 +167,12 @@ The Helper confirms the version on every launch (plus the three daily check slot
 
 How the update gets applied differs by platform. **On Windows the Helper downloads the installer** (the Inno Setup package): after the SHA256 check it runs the installer directly and exits, and the installer silently updates the app in place and relaunches Helper when it finishes — no command interpreter is involved and no script overwrites program files. The progress window is visible and the install cannot be cancelled halfway; if the installer fails to start (blocked by security software, say), Helper stays open, explains why and offers the manual download link. **On macOS** the download is a zip of the complete `.app`: staged beside the old bundle, quarantine attribute removed, re-signed, swapped in atomically, then relaunched. Update packages carry a SHA256 checksum that is verified after download; on Windows an installer without a checksum is never run. The official update service is reached over HTTPS.
 
+### Light and dark themes
+
+Settings → Appearance → Interface theme decides how the whole app looks: **Follow system**, **Dark** or **Light**, each with its own icon in the dropdown. The choice applies the moment you make it — every window changes at once, with no restart — and is remembered for the next launch.
+
+Dark is the palette the Helper has always had, kept exactly as it was, and it stays the default: nothing changes for an existing installation. Light is a second, newly drawn palette — white cards, a light-gray window and sidebar — with text that stays readable on every surface. Under Follow system the app tracks the OS appearance on macOS and Windows.
+
 ## How it works
 
 Two hosts share one core. `AgentBrook.Agent.Core` exposes `BrookAgent.RunAsync`, which yields a stream of events — status changes, text deltas, tool started/completed, token usage, turn completion. Hosts consume that stream and render it however they like.
@@ -299,7 +305,7 @@ Runtime state is generated automatically and stays out of version control:
 | `workspace/models/tts/`, `workspace/voice/tts-log.txt` | Voice-announce model files (SHA-256 verified) and announce diagnostic log (synth/play timings and error codes; never the spoken text) |
 | `workspace/.ctx-archive/` | Archive: tool results older than two user turns are folded into placeholders that carry a path, and the early conversation trimmed away during compaction is stored here too (one folder per session, retrievable with `read_file`; removed when the session is deleted) |
 | `workspace/memory/archive/` | Automatic backups taken before `memory_write` overwrites a memory file (latest 20 per file) |
-| `workspace/settings.json` | Assistant name, bubble icon, language, custom prompt |
+| `workspace/settings.json` | Assistant name, bubble icon, language, custom prompt, interface theme |
 | `workspace/im/config.json` | IM channels and authorization mode (`InteractionMode`: `chat` default / `auto` auto-approve) |
 | `workspace/memory/`, `skills/`, `attachments/`, `projects/` | Memory, skills, attachments, team projects (`projects/<date>-<id>/` holds `workers/<name>/` with its own memory and `session.json`, plus `shared/`, `messages/` bus and `audit.log`) |
 

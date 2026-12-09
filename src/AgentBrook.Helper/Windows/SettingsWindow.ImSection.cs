@@ -97,8 +97,8 @@ public partial class SettingsWindow
             FontSize = 12,
             Margin = new Thickness(2, 0, 0, 4),
             Foreground = runtimeWarning
-                ? new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#e0b060"))
-                : new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#9a9a9a")),
+                ? UiTheme.B(ThemeToken.AmberTextIm)
+                : UiTheme.B(ThemeToken.TextTertiary),
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
 
@@ -114,7 +114,7 @@ public partial class SettingsWindow
             Text = I18n.T("ui.im.interaction.mode"),
             FontSize = 12,
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-            Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#c8c8c8")),
+            Foreground = UiTheme.B(ThemeToken.TextOption),
         });
         var modeCombo = new ComboBox { FontSize = 12, MinWidth = 190 };
         modeCombo.Items.Add(I18n.T("ui.im.interaction.chat"));
@@ -141,7 +141,7 @@ public partial class SettingsWindow
             Text = I18n.T("ui.im.interaction.desc"),
             FontSize = 11,
             Margin = new Thickness(2, 0, 0, 6),
-            Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#8a8a8a")),
+            Foreground = UiTheme.B(ThemeToken.TextSecondary),
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
 
@@ -153,7 +153,7 @@ public partial class SettingsWindow
                 Text = $"⚠ 最近回合失败：{ImComposition.LastTurnError}",
                 FontSize = 12,
                 Margin = new Thickness(12, 0, 0, 4),
-                Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#e08080")),
+                Foreground = UiTheme.B(ThemeToken.RedTextIm),
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             });
         }
@@ -167,7 +167,7 @@ public partial class SettingsWindow
                 Text = $"⚠ {id}：{state} · {reason}",
                 FontSize = 12,
                 Margin = new Thickness(12, 0, 0, 4),
-                Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#e0a060")),
+                Foreground = UiTheme.B(ThemeToken.AmberTextIm2),
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             });
         }
@@ -180,7 +180,7 @@ public partial class SettingsWindow
                 Text = $"⚠ {err}",
                 FontSize = 12,
                 Margin = new Thickness(12, 0, 0, 4),
-                Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#e08080")),
+                Foreground = UiTheme.B(ThemeToken.RedTextIm),
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             });
         }
@@ -202,7 +202,7 @@ public partial class SettingsWindow
         {
             FontSize = 12,
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-            Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#9a9a9a")),
+            Foreground = UiTheme.B(ThemeToken.TextTertiary),
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         };
         rebindBtn.Click += async (_, _) =>
@@ -272,7 +272,7 @@ public partial class SettingsWindow
             Classes = { "pluginCard" },
             Padding = new Thickness(12, 10),
             CornerRadius = new Avalonia.CornerRadius(8),
-            Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#252525")),
+            Background = UiTheme.B(ThemeToken.BgCard),
         };
         var stack = new StackPanel { Spacing = 8 };
 
@@ -282,7 +282,7 @@ public partial class SettingsWindow
         {
             Text = "💬 Telegram",
             FontSize = 15,
-            Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#e8e8e8")),
+            Foreground = UiTheme.B(ThemeToken.TextMainAlt),
         });
         var stateText = enabled ? I18n.T("ui.im.state.enabled")
             : installed ? I18n.T("ui.im.state.installed")
@@ -293,8 +293,8 @@ public partial class SettingsWindow
             FontSize = 12,
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
             Foreground = enabled
-                ? new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#7ec97e"))
-                : new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#9a9a9a")),
+                ? UiTheme.B(ThemeToken.GreenTextIm)
+                : UiTheme.B(ThemeToken.TextTertiary),
         });
         stack.Children.Add(head);
 
@@ -302,7 +302,7 @@ public partial class SettingsWindow
         {
             Text = I18n.T("ui.im.telegram.desc"),
             FontSize = 12,
-            Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#9a9a9a")),
+            Foreground = UiTheme.B(ThemeToken.TextTertiary),
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
 
@@ -318,7 +318,7 @@ public partial class SettingsWindow
             var installStatus = new TextBlock
             {
                 FontSize = 12,
-                Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#9a9a9a")),
+                Foreground = UiTheme.B(ThemeToken.TextTertiary),
                 IsVisible = false,
             };
             installBtn.Click += async (_, _) =>
@@ -354,7 +354,7 @@ public partial class SettingsWindow
         {
             Text = I18n.T("ui.im.botfather.guide"),
             FontSize = 12,
-            Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#c8c8c8")),
+            Foreground = UiTheme.B(ThemeToken.TextOption),
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         };
         stack.Children.Add(guide);
@@ -384,7 +384,7 @@ public partial class SettingsWindow
         var feedback = new TextBlock
         {
             FontSize = 12,
-            Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#9a9a9a")),
+            Foreground = UiTheme.B(ThemeToken.TextTertiary),
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         };
         stack.Children.Add(feedback);
@@ -403,7 +403,7 @@ public partial class SettingsWindow
             feedback.Text = ok
                 ? $"{I18n.T("ui.im.test.ok")} {detail}"
                 : $"{I18n.T("ui.im.test.fail")} {detail}";
-            feedback.Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(ok ? "#7ec97e" : "#e08080"));
+            feedback.Foreground = (ok ? UiTheme.B(ThemeToken.GreenTextIm) : UiTheme.B(ThemeToken.RedTextIm));
             _telegramTokenVerified = ok;
         };
 
@@ -420,14 +420,14 @@ public partial class SettingsWindow
             try
             {
                 var state = await ImComposition.SetupTelegramAsync(token);
-                feedback.Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#7ec97e"));
+                feedback.Foreground = UiTheme.B(ThemeToken.GreenTextIm);
                 feedback.Text = $"{I18n.T("ui.im.saved")} {state}";
                 await RefreshImSectionAsync();
             }
             catch (Exception ex)
             {
                 saveBtn.IsEnabled = true;
-                feedback.Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#e08080"));
+                feedback.Foreground = UiTheme.B(ThemeToken.RedTextIm);
                 feedback.Text = $"{I18n.T("ui.im.save.failed")}：{ex.Message}";
             }
         };
@@ -444,20 +444,20 @@ public partial class SettingsWindow
             Classes = { "pluginCard" },
             Padding = new Thickness(12, 10),
             CornerRadius = new Avalonia.CornerRadius(8),
-            Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#252525")),
+            Background = UiTheme.B(ThemeToken.BgCard),
         };
         var stack = new StackPanel { Spacing = 6 };
         stack.Children.Add(new TextBlock
         {
             Text = $"🔗 {entry.Name}",
             FontSize = 15,
-            Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#e8e8e8")),
+            Foreground = UiTheme.B(ThemeToken.TextMainAlt),
         });
         stack.Children.Add(new TextBlock
         {
             Text = I18n.T("ui.im.bridge.desc"),
             FontSize = 12,
-            Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#9a9a9a")),
+            Foreground = UiTheme.B(ThemeToken.TextTertiary),
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
         var bridgeChannel = settings.Channels.FirstOrDefault(c => c.Type == "bridge");
@@ -470,8 +470,8 @@ public partial class SettingsWindow
             Text = stateText,
             FontSize = 12,
             Foreground = bridgeEnabled
-                ? new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#7ec97e"))
-                : new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#9a9a9a")),
+                ? UiTheme.B(ThemeToken.GreenTextIm)
+                : UiTheme.B(ThemeToken.TextTertiary),
         });
 
         // 未安装 → 安装按钮（下载 + 校验 + 经 IM 宿主加载；与 Telegram 卡同款分流）
@@ -486,7 +486,7 @@ public partial class SettingsWindow
             var installStatus = new TextBlock
             {
                 FontSize = 12,
-                Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#9a9a9a")),
+                Foreground = UiTheme.B(ThemeToken.TextTertiary),
                 IsVisible = false,
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             };
@@ -518,7 +518,7 @@ public partial class SettingsWindow
             {
                 Text = I18n.T("ui.im.bridge.guide"),
                 FontSize = 12,
-                Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#c8c8c8")),
+                Foreground = UiTheme.B(ThemeToken.TextOption),
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             };
             stack.Children.Add(guide);
@@ -552,7 +552,7 @@ public partial class SettingsWindow
             var feedback = new TextBlock
             {
                 FontSize = 12,
-                Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#9a9a9a")),
+                Foreground = UiTheme.B(ThemeToken.TextTertiary),
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             };
             stack.Children.Add(feedback);
@@ -564,7 +564,7 @@ public partial class SettingsWindow
                 if (url.Length == 0 || token.Length == 0)
                 {
                     feedback.Text = I18n.T("ui.im.bridge.need.url.token");
-                    feedback.Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#e08080"));
+                    feedback.Foreground = UiTheme.B(ThemeToken.RedTextIm);
                     return;
                 }
                 testBtn.IsEnabled = false;
@@ -572,7 +572,7 @@ public partial class SettingsWindow
                 var (ok, detail) = await ImComposition.VerifyBridgeAsync(url, token);
                 testBtn.IsEnabled = true;
                 feedback.Text = ok ? $"{I18n.T("ui.im.test.ok")} {detail}" : $"{I18n.T("ui.im.test.fail")} {detail}";
-                feedback.Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(ok ? "#7ec97e" : "#e08080"));
+                feedback.Foreground = (ok ? UiTheme.B(ThemeToken.GreenTextIm) : UiTheme.B(ThemeToken.RedTextIm));
             };
 
             saveBtn.Click += async (_, _) =>
@@ -582,7 +582,7 @@ public partial class SettingsWindow
                 if (url.Length == 0 || token.Length == 0)
                 {
                     feedback.Text = I18n.T("ui.im.bridge.need.url.token");
-                    feedback.Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#e08080"));
+                    feedback.Foreground = UiTheme.B(ThemeToken.RedTextIm);
                     return;
                 }
                 saveBtn.IsEnabled = false;
@@ -590,14 +590,14 @@ public partial class SettingsWindow
                 try
                 {
                     var state = await ImComposition.SetupBridgeAsync(url, token);
-                    feedback.Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#7ec97e"));
+                    feedback.Foreground = UiTheme.B(ThemeToken.GreenTextIm);
                     feedback.Text = $"{I18n.T("ui.im.saved")} {state}";
                     await RefreshImSectionAsync();
                 }
                 catch (Exception ex)
                 {
                     saveBtn.IsEnabled = true;
-                    feedback.Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#e08080"));
+                    feedback.Foreground = UiTheme.B(ThemeToken.RedTextIm);
                     feedback.Text = $"{I18n.T("ui.im.save.failed")}：{ex.Message}";
                 }
             };
@@ -630,7 +630,7 @@ public partial class SettingsWindow
             Classes = { "pluginCard" },
             Padding = new Thickness(12, 10),
             CornerRadius = new Avalonia.CornerRadius(8),
-            Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#252525")),
+            Background = UiTheme.B(ThemeToken.BgCard),
         };
         var stack = new StackPanel { Spacing = 8 };
         // 标题行：微信图标（插件安装目录 icon.png——与"已安装插件"列表同源；缺失时回退矢量 Icon.Weixin）
@@ -654,7 +654,7 @@ public partial class SettingsWindow
             titleRow.Children.Add(new Avalonia.Controls.Shapes.Path
             {
                 Data = App.Current!.FindResource("Icon.Weixin") as Avalonia.Media.StreamGeometry,
-                Fill = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#2dc100")),
+                Fill = UiTheme.B(ThemeToken.DotOkIm),
                 Width = 20, Height = 20,
                 Stretch = Avalonia.Media.Stretch.Uniform,
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
@@ -665,14 +665,14 @@ public partial class SettingsWindow
             Text = "微信（iLink 官方通道）",
             FontSize = 15,
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-            Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#e8e8e8")),
+            Foreground = UiTheme.B(ThemeToken.TextMainAlt),
         });
         stack.Children.Add(titleRow);
         stack.Children.Add(new TextBlock
         {
             Text = I18n.T("ui.im.weixin.desc"),
             FontSize = 12,
-            Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#9a9a9a")),
+            Foreground = UiTheme.B(ThemeToken.TextTertiary),
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
 
@@ -684,8 +684,8 @@ public partial class SettingsWindow
             Text = stateText,
             FontSize = 12,
             Foreground = enabled
-                ? new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#7ec97e"))
-                : new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#9a9a9a")),
+                ? UiTheme.B(ThemeToken.GreenTextIm)
+                : UiTheme.B(ThemeToken.TextTertiary),
         });
 
         // 未安装 → 安装按钮（与其它通道同款分流）
@@ -700,7 +700,7 @@ public partial class SettingsWindow
             var installStatus = new TextBlock
             {
                 FontSize = 12,
-                Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#9a9a9a")),
+                Foreground = UiTheme.B(ThemeToken.TextTertiary),
                 IsVisible = false,
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             };
@@ -750,7 +750,7 @@ public partial class SettingsWindow
         var feedback = new TextBlock
         {
             FontSize = 12,
-            Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#9a9a9a")),
+            Foreground = UiTheme.B(ThemeToken.TextTertiary),
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         };
         stack.Children.Add(feedback);
@@ -777,7 +777,7 @@ public partial class SettingsWindow
             var ct = cts.Token;
             loginBtn.IsEnabled = false;
             verifyBox.IsVisible = false;
-            feedback.Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#9a9a9a"));
+            feedback.Foreground = UiTheme.B(ThemeToken.TextTertiary);
             feedback.Text = I18n.T("ui.im.weixin.requesting");
             try
             {
@@ -788,7 +788,7 @@ public partial class SettingsWindow
                 var provider = await ImComposition.StartLoginProviderAsync("weixin", "inst-1", hosts, ct);
                 if (provider is null)
                 {
-                    feedback.Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#e08080"));
+                    feedback.Foreground = UiTheme.B(ThemeToken.RedTextIm);
                     feedback.Text = I18n.T("ui.im.weixin.provider.missing");
                     loginBtn.IsEnabled = true;
                     return;
@@ -799,7 +799,7 @@ public partial class SettingsWindow
                 var qrBitmap = RenderQr(challenge.QrContent);
                 if (qrBitmap is null)
                 {
-                    feedback.Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#e08080"));
+                    feedback.Foreground = UiTheme.B(ThemeToken.RedTextIm);
                     feedback.Text = "二维码渲染失败（QRCoder）——请把此提示截图反馈";
                     loginBtn.IsEnabled = true;
                     return;
@@ -853,7 +853,7 @@ public partial class SettingsWindow
                         case LoginStage.Blocked:
                         case LoginStage.Expired:
                         case LoginStage.Failed:
-                            feedback.Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#e08080"));
+                            feedback.Foreground = UiTheme.B(ThemeToken.RedTextIm);
                             feedback.Text = $"{I18n.T("ui.im.test.fail")} {poll.Detail}";
                             finished = true;
                             break;
@@ -864,7 +864,7 @@ public partial class SettingsWindow
                                 ?? throw new InvalidOperationException("登录完成但缺少凭据信息。");
                             var state = await ImComposition.ApplyLoginCompletionAsync(
                                 "weixin", completion, displayName: "微信", channelId: "weixin", instanceId: "inst-1");
-                            feedback.Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#7ec97e"));
+                            feedback.Foreground = UiTheme.B(ThemeToken.GreenTextIm);
                             feedback.Text = $"{I18n.T("ui.im.saved")} {state}";
                             qrImage.IsVisible = false;
                             finished = true;
@@ -878,7 +878,7 @@ public partial class SettingsWindow
             catch (OperationCanceledException) { /* 卡片重建/关闭 */ }
             catch (Exception ex)
             {
-                feedback.Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#e08080"));
+                feedback.Foreground = UiTheme.B(ThemeToken.RedTextIm);
                 feedback.Text = $"{I18n.T("ui.im.save.failed")}：{ex.Message}";
                 finished = true;
             }

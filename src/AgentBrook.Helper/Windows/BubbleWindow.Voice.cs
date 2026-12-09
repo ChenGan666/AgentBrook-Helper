@@ -170,17 +170,17 @@ public partial class BubbleWindow
                 break;
             case VoiceInput.Gate.PluginNotInstalled:
                 ShowToast(
-                    I18n.T("ui.voice.need.plugin"), "#ffb340", null,
+                    I18n.T("ui.voice.need.plugin"), ThemeToken.Amber, null,
                     [(I18n.T("ui.voice.install.now"), OpenVoicePluginSetup)]);
                 break;
             case VoiceInput.Gate.ModelMissing:
                 ShowToast(
-                    I18n.T("ui.voice.model.missing"), "#ffb340", null,
+                    I18n.T("ui.voice.model.missing"), ThemeToken.Amber, null,
                     [(I18n.T("ui.voice.download.model"), OpenVoiceModelDownload)]);
                 break;
             case VoiceInput.Gate.PluginDisabled:
                 ShowToast(
-                    I18n.T("ui.voice.plugin.disabled"), "#ffb340", null,
+                    I18n.T("ui.voice.plugin.disabled"), ThemeToken.Amber, null,
                     [(I18n.T("ui.voice.open.settings"), OpenVoicePluginPage)]);
                 break;
         }
@@ -282,7 +282,7 @@ public partial class BubbleWindow
             return;
         }
 
-        var transcribeToastClose = ShowToast(I18n.T("ui.voice.transcribing"), "#4a9eff", null);
+        var transcribeToastClose = ShowToast(I18n.T("ui.voice.transcribing"), ThemeToken.AccentFill, null);
         try
         {
             // 转写后台执行：sherpa 原生解码不再阻塞 UI 线程；30s 超时兜底（解码本身秒级）
@@ -305,7 +305,7 @@ public partial class BubbleWindow
             {
                 mainWindow.AppendInputDraft(text);
                 mainWindow.ShowFromBubble();
-                ShowToast(I18n.T("ui.voice.filled"), "#34c759", TimeSpan.FromSeconds(2.5));
+                ShowToast(I18n.T("ui.voice.filled"), ThemeToken.Green, TimeSpan.FromSeconds(2.5));
             }
         }
         catch (Exception ex)
@@ -322,10 +322,10 @@ public partial class BubbleWindow
     {
         _voiceVisualActive = true;
         StopGearSpin();
-        SetLook("Icon.Mic", "#ff5f57", "#ff8a80", "#e53935", ring: true);
+        SetLook("Icon.Mic", ThemeToken.RedRecording, ThemeToken.BubbleRecTop, ThemeToken.RedRecordingDark, ring: true);
         VoiceWaveStart();
         _voiceRecordingToastClose?.Invoke();
-        _voiceRecordingToastClose = ShowToast(toastText, "#ff5f57", null);
+        _voiceRecordingToastClose = ShowToast(toastText, ThemeToken.RedRecording, null);
     }
 
     /// <summary>隐藏录音视觉并按最后回合状态重放（录音期间 SetState 被守卫忽略）。</summary>
@@ -433,5 +433,5 @@ public partial class BubbleWindow
         settings.ShowPluginsPage();
     }
 
-    private void ShowVoiceHint(string text) => ShowToast(text, "#ffb340", TimeSpan.FromSeconds(3.5));
+    private void ShowVoiceHint(string text) => ShowToast(text, ThemeToken.Amber, TimeSpan.FromSeconds(3.5));
 }

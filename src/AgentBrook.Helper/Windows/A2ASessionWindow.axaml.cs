@@ -626,11 +626,11 @@ public partial class A2ASessionWindow : Window
             Width = 420,
             Height = 170,
             CanResize = false,
-            Background = Avalonia.Media.Brushes.Black,
+            Background = UiTheme.B(ThemeToken.BgNotice),
             Content = new TextBlock
             {
                 Text = message,
-                Foreground = Avalonia.Media.Brushes.White,
+                Foreground = UiTheme.B(ThemeToken.TextWhite),
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
                 Margin = new Avalonia.Thickness(20),
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center

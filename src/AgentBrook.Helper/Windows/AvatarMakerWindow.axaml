@@ -4,43 +4,43 @@
         Title="制作 Helper 头像"
         Width="420" Height="520" CanResize="False"
         WindowStartupLocation="CenterOwner" Topmost="True"
-        Background="#1f1f1f" FontFamily="PingFang SC, Hiragino Sans GB, Microsoft YaHei">
+        Background="{DynamicResource AbBrush.BgWindow}" FontFamily="PingFang SC, Hiragino Sans GB, Microsoft YaHei">
   <Window.Styles>
     <Style Selector="Button.primaryBtn">
-      <Setter Property="Background" Value="#2f7bff"/>
-      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="Background" Value="{DynamicResource AbBrush.Accent}"/>
+      <Setter Property="Foreground" Value="{DynamicResource AbBrush.OnAccent}"/>
       <Setter Property="CornerRadius" Value="7"/>
       <Setter Property="Padding" Value="18,8"/>
       <Setter Property="Cursor" Value="Hand"/>
     </Style>
     <Style Selector="Button.primaryBtn:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#4a8cff"/>
-      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="Background" Value="{DynamicResource AbBrush.AccentHover}"/>
+      <Setter Property="Foreground" Value="{DynamicResource AbBrush.OnAccent}"/>
     </Style>
     <Style Selector="Button.ghostBtn">
-      <Setter Property="Background" Value="#303030"/>
-      <Setter Property="Foreground" Value="#dddddd"/>
+      <Setter Property="Background" Value="{DynamicResource AbBrush.BgGhostButton}"/>
+      <Setter Property="Foreground" Value="{DynamicResource AbBrush.TextBody}"/>
       <Setter Property="CornerRadius" Value="7"/>
       <Setter Property="Padding" Value="14,7"/>
       <Setter Property="Cursor" Value="Hand"/>
     </Style>
     <Style Selector="Button.ghostBtn:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#3d3d3d"/>
-      <Setter Property="Foreground" Value="#ffffff"/>
+      <Setter Property="Background" Value="{DynamicResource AbBrush.BgGhostHover}"/>
+      <Setter Property="Foreground" Value="{DynamicResource AbBrush.TextWhite}"/>
     </Style>
     <Style Selector="TextBlock.dim">
-      <Setter Property="Foreground" Value="#9a9a9a"/>
+      <Setter Property="Foreground" Value="{DynamicResource AbBrush.TextTertiary}"/>
       <Setter Property="FontSize" Value="12"/>
     </Style>
   </Window.Styles>
 
   <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="20">
     <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-      <TextBlock Text="自定义 Helper 头像" FontSize="16" FontWeight="SemiBold" Foreground="#e8e8e8"
+      <TextBlock Text="自定义 Helper 头像" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource AbBrush.TextMainAlt}"
                  VerticalAlignment="Center"/>
     </StackPanel>
 
-    <Border Grid.Row="1" Margin="0,14" Background="#161616" CornerRadius="8" ClipToBounds="True">
+    <Border Grid.Row="1" Margin="0,14" Background="{DynamicResource AbBrush.BgAvatarEditor}" CornerRadius="8" ClipToBounds="True">
       <!-- 固定 320×320 视口：画布/遮罩/描边共用同一坐标系，保证对齐 -->
       <Border Width="320" Height="320" HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="True">
         <Grid>
@@ -48,7 +48,7 @@
             <Image x:Name="SourceImage" Stretch="Fill" IsHitTestVisible="False"/>
           </Canvas>
           <!-- 圆外暗化遮罩：实心矩形挖去内切圆（Stretch=None 防 Grid 拉伸） -->
-          <Path Fill="#B3000000" IsHitTestVisible="False" Stretch="None">
+          <Path Fill="{DynamicResource AbBrush.BgMaskOverlay}" IsHitTestVisible="False" Stretch="None">
             <Path.Data>
               <CombinedGeometry GeometryCombineMode="Exclude">
                 <CombinedGeometry.Geometry1>
@@ -62,7 +62,7 @@
           </Path>
           <!-- 圆形取景框描边 -->
           <Ellipse Width="316" Height="316" HorizontalAlignment="Center" VerticalAlignment="Center"
-                   Stroke="#2f7bff" StrokeThickness="2" IsHitTestVisible="False"/>
+                   Stroke="{DynamicResource AbBrush.Accent}" StrokeThickness="2" IsHitTestVisible="False"/>
           <TextBlock x:Name="EmptyHint" Text="点击「选择图片」载入本地图片&#x0a;支持 png / jpg / webp / bmp"
                      Classes="dim" TextAlignment="Center"
                      HorizontalAlignment="Center" VerticalAlignment="Center"

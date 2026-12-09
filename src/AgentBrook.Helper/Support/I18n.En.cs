@@ -7,6 +7,11 @@ internal static partial class I18n
 {
     private static Dictionary<string, string> EnCore() => new()
     {
+        ["ui.theme"] = "Interface theme",
+        ["ui.theme.system"] = "Follow system",
+        ["ui.theme.dark"] = "Dark",
+        ["ui.theme.light"] = "Light",
+        ["ui.theme.hint"] = "Takes effect immediately, no restart needed.",
         ["onboarding.s1.naming.timeout"] = "Naming timed out (slow network or model) — please try again",
         ["onboarding.s1.naming.working"] = "Naming…",
         ["onboarding.s1.naming.need.key"] = "Fill in the API endpoint and API Key in the previous step first (or type a name and skip naming)",

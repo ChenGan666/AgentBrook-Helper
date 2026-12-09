@@ -184,8 +184,8 @@ public sealed class A2AMemberItem : INotifyPropertyChanged
     public string StateText => Online ? "在线" : "离线";
     public IBrush StateBrush => Online ? OnlineBrush : OfflineBrush;
 
-    private static readonly IBrush OnlineBrush = new SolidColorBrush(Color.Parse("#34c759"));
-    private static readonly IBrush OfflineBrush = new SolidColorBrush(Color.Parse("#8e8e93"));
+    private static readonly IBrush OnlineBrush = UiTheme.B(ThemeToken.Green);
+    private static readonly IBrush OfflineBrush = UiTheme.B(ThemeToken.GrayStatus);
 
     public event PropertyChangedEventHandler? PropertyChanged;
 

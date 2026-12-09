@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Media;
 using Avalonia.Threading;
+using AgentBrook.Helper.Support;
 
 namespace AgentBrook.Helper.Views;
 
@@ -37,9 +38,9 @@ public sealed class WorkerAgentGlyph : Border
     private const double EyeY2 = 0.5876;
     private const double EyeDiameterFactor = 0.145;      // 眼直径 / 外形宽度（≥ SVG 原始比例，保证可辨）
 
-    private static readonly Color EyeBase = Colors.White;   // 思考/执行：白瞳（显示器镂空屏上清晰可辨）
-    private static readonly Color EyeWaiting = Color.Parse("#ffcc00");
-    private static readonly Color EyeDone = Color.Parse("#34c759");
+    private static readonly Color EyeBase = UiTheme.C(ThemeToken.OnAccent);   // 思考/执行：白瞳（显示器镂空屏上清晰可辨）
+    private static readonly Color EyeWaiting = UiTheme.C(ThemeToken.EyeWaiting);
+    private static readonly Color EyeDone = UiTheme.C(ThemeToken.Green);
 
     private readonly Ellipse _eyeL = new();
     private readonly Ellipse _eyeR = new();
@@ -58,7 +59,7 @@ public sealed class WorkerAgentGlyph : Border
         Height = chipSize;
         CornerRadius = new CornerRadius(chipSize / 2);
         Background = new SolidColorBrush(workerColor);
-        BorderBrush = Brushes.White;
+        BorderBrush = UiTheme.B(ThemeToken.OnAccent);
         BorderThickness = new Thickness(1.2);
 
         // 白色机器人外形（Icon.WorkerRobot），居中摆放
@@ -70,7 +71,7 @@ public sealed class WorkerAgentGlyph : Border
         {
             Width = bodyWidth,
             Height = bodyHeight,
-            Foreground = Brushes.White,
+            Foreground = UiTheme.B(ThemeToken.OnAccent),
             IsHitTestVisible = false,
         };
         if (Application.Current?.TryFindResource("Icon.WorkerRobot", out var res) == true

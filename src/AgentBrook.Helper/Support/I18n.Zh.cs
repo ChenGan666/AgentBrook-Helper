@@ -7,6 +7,11 @@ internal static partial class I18n
 {
     private static Dictionary<string, string> ZhCore() => new()
     {
+        ["ui.theme"] = "界面主题",
+        ["ui.theme.system"] = "跟随系统",
+        ["ui.theme.dark"] = "深色",
+        ["ui.theme.light"] = "浅色",
+        ["ui.theme.hint"] = "选择后立即生效，无需重启。",
         ["onboarding.s1.naming.timeout"] = "取名超时了（网络或模型较慢），请再试一次",
         ["onboarding.s1.naming.working"] = "起名中…",
         ["onboarding.s1.naming.need.key"] = "请先在上一步填写 API 地址与 API Key（或输入名称后跳过取名）",

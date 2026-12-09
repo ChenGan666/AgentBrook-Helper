@@ -15,12 +15,12 @@ namespace AgentBrook.Helper.Views;
 /// </summary>
 public static class ArtifactPanel
 {
-    private static readonly IBrush BorderBrush = new SolidColorBrush(Color.Parse("#3a3a3a"));
-    private static readonly IBrush CardBg = new SolidColorBrush(Color.Parse("#1f1f1f"));
-    private static readonly IBrush TextMain = new SolidColorBrush(Color.Parse("#e6e6e6"));
-    private static readonly IBrush TextDim = new SolidColorBrush(Color.Parse("#9a9a9a"));
-    private static readonly IBrush TextLink = new SolidColorBrush(Color.Parse("#6cb6ff"));
-    private static readonly IBrush TextBad = new SolidColorBrush(Color.Parse("#d08080"));
+    private static readonly IBrush BorderBrush = UiTheme.B(ThemeToken.LineCard);
+    private static readonly IBrush CardBg = UiTheme.B(ThemeToken.BgWindow);
+    private static readonly IBrush TextMain = UiTheme.B(ThemeToken.TextMain);
+    private static readonly IBrush TextDim = UiTheme.B(ThemeToken.TextTertiary);
+    private static readonly IBrush TextLink = UiTheme.B(ThemeToken.LinkText);
+    private static readonly IBrush TextBad = UiTheme.B(ThemeToken.RedTextSoft);
 
     /// <summary>构造产物卡；artifacts 为空或无文件返回 null（不渲染）。</summary>
     public static Control? Build(TaskArtifacts? artifacts)

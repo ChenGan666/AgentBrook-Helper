@@ -98,6 +98,7 @@ public partial class SettingsWindow : WindowBase
         LoadPersonal();
         // 所有静态控件和个人设置均初始化后再统一刷新，避免 AXAML fallback 覆盖已翻译文案。
         OnLanguageChanged();
+        InitThemeSection();   // 界面主题板块：独立 partial，选择即热切换（SettingsWindow.ThemeSection.cs）
         this.FindControl<Button>("SavePersonalBtn")!.Click += async (_, _) => await SavePersonalAsync();
         this.FindControl<Button>("ResetPosBtn")!.Click += (_, _) => ResetBubblePosition();
 
@@ -286,7 +287,7 @@ public partial class SettingsWindow : WindowBase
                 {
                     Width = 16, Height = 16,
                     Data = this.TryFindResource(k, out var geo) && geo is StreamGeometry sg ? sg : null,
-                    Foreground = new SolidColorBrush(k == _selectedIcon ? Color.Parse("#2f7bff") : Color.Parse("#c8c8c8")),
+                    Foreground = (k == _selectedIcon ? UiTheme.B(ThemeToken.Accent) : UiTheme.B(ThemeToken.TextOption)),
                 },
             };
             btn.Click += (_, _) =>
@@ -347,8 +348,8 @@ public partial class SettingsWindow : WindowBase
                 Padding = new Thickness(0),
                 HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
                 VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#333333")),
-                Foreground = Brushes.White,
+                Background = UiTheme.B(ThemeToken.BgChip),
+                Foreground = UiTheme.B(ThemeToken.OnAccent),
             };
             btn.Click += (_, _) =>
             {
@@ -371,8 +372,8 @@ public partial class SettingsWindow : WindowBase
             HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
             VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
-            Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#2f7bff")),
-            Foreground = Brushes.White,
+            Background = UiTheme.B(ThemeToken.Accent),
+            Foreground = UiTheme.B(ThemeToken.OnAccent),
         };
         customBtn.Click += async (_, _) =>
         {
@@ -565,7 +566,7 @@ public partial class SettingsWindow : WindowBase
             availablePanel.Children.Add(new TextBlock
             {
                 Text = I18n.T("ui.plugins.not.ready"),
-                Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#f0b0b0")),
+                Foreground = UiTheme.B(ThemeToken.RedTextPale),
             });
             return;
         }
@@ -580,7 +581,7 @@ public partial class SettingsWindow : WindowBase
             installedPanel.Children.Add(new TextBlock
             {
                 Text = I18n.T("ui.plugins.none"),
-                Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#8a8a8a")),
+                Foreground = UiTheme.B(ThemeToken.TextSecondary),
             });
         }
         foreach (var (id, entry) in installed)
@@ -590,7 +591,7 @@ public partial class SettingsWindow : WindowBase
                 Classes = { "pluginCard" },
                 Padding = new Thickness(10, 8),
                 CornerRadius = new Avalonia.CornerRadius(8),
-                Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#252525")),
+                Background = UiTheme.B(ThemeToken.BgCard),
             };
 
             // 单行布局（DockPanel）：图标 | 名称(填充) | 开关 | 设置 | 卸载（左→右）。
@@ -631,7 +632,7 @@ public partial class SettingsWindow : WindowBase
                 Text = $"{id} · {entry.Version}",
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 10, 0),
-                Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#e8e8e8")),
+                Foreground = UiTheme.B(ThemeToken.TextMainAlt),
             };
             row.Children.Add(nameText);
 
@@ -755,7 +756,7 @@ public partial class SettingsWindow : WindowBase
                 availablePanel.Children.Add(new TextBlock
                 {
                     Text = I18n.T("ui.plugins.none"),
-                    Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#8a8a8a")),
+                    Foreground = UiTheme.B(ThemeToken.TextSecondary),
                 });
             }
             foreach (var available_entry in available)
@@ -773,7 +774,7 @@ public partial class SettingsWindow : WindowBase
                     Classes = { "pluginCard" },
                     Padding = new Thickness(10, 8),
                     CornerRadius = new Avalonia.CornerRadius(8),
-                    Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#252525")),
+                    Background = UiTheme.B(ThemeToken.BgCard),
                 };
                 // 单行布局（与已装卡片统一）：名称·版本（左） + 安装（右）；描述/进度为次要行
                 var head = new Grid
@@ -785,7 +786,7 @@ public partial class SettingsWindow : WindowBase
                 {
                     Text = $"{available_entry.Name} · {available_entry.Latest}",
                     VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                    Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#e8e8e8")),
+                    Foreground = UiTheme.B(ThemeToken.TextMainAlt),
                 });
                 var installBtn = new Button
                 {
@@ -803,7 +804,7 @@ public partial class SettingsWindow : WindowBase
                     {
                         Text = available_entry.Description,
                         FontSize = 12,
-                        Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#9a9a9a")),
+                        Foreground = UiTheme.B(ThemeToken.TextTertiary),
                         TextWrapping = TextWrapping.Wrap,
                     });
                 }
@@ -817,7 +818,7 @@ public partial class SettingsWindow : WindowBase
                 };
                 var installStage = new TextBlock
                 {
-                    Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#9a9a9a")),
+                    Foreground = UiTheme.B(ThemeToken.TextTertiary),
                     FontSize = 12,
                     IsVisible = false,
                     TextWrapping = TextWrapping.Wrap,
@@ -841,7 +842,7 @@ public partial class SettingsWindow : WindowBase
             availablePanel.Children.Add(new TextBlock
             {
                 Text = I18n.T("ui.plugins.server.unreachable", ex.Message),
-                Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#f0b0b0")),
+                Foreground = UiTheme.B(ThemeToken.RedTextPale),
                 TextWrapping = TextWrapping.Wrap,
             });
         }
@@ -886,7 +887,7 @@ public partial class SettingsWindow : WindowBase
             {
                 Text = I18n.T("ui.no.installed.skills"),
                 FontSize = 13,
-                Foreground = new SolidColorBrush(Color.Parse("#8a8a8a")),
+                Foreground = UiTheme.B(ThemeToken.TextSecondary),
             });
             return;
         }
@@ -894,7 +895,7 @@ public partial class SettingsWindow : WindowBase
         {
             var card = new Border
             {
-                Background = new SolidColorBrush(Color.Parse("#2b2b2b")),
+                Background = UiTheme.B(ThemeToken.BgControl),
                 CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(12, 10),
             };
@@ -905,7 +906,7 @@ public partial class SettingsWindow : WindowBase
                 Text = skill.Name,
                 FontSize = 14,
                 FontWeight = FontWeight.SemiBold,
-                Foreground = new SolidColorBrush(Color.Parse("#f0f0f0")),
+                Foreground = UiTheme.B(ThemeToken.TextTitle),
             });
             if (!string.IsNullOrWhiteSpace(skill.Description))
             {
@@ -914,7 +915,7 @@ public partial class SettingsWindow : WindowBase
                     Text = skill.Description,
                     FontSize = 12.5,
                     TextWrapping = TextWrapping.Wrap,
-                    Foreground = new SolidColorBrush(Color.Parse("#9a9a9a")),
+                    Foreground = UiTheme.B(ThemeToken.TextTertiary),
                 });
             }
             Grid.SetColumn(textPanel, 0);
@@ -1606,7 +1607,7 @@ public partial class SettingsWindow : WindowBase
         // 提示安装语音模型：气泡 toast 承载确认按钮（用户要求"提示安装 asr 语音模型"）
         App.Controller.Bubble?.ShowToast(
             I18n.T("ui.voice.model.missing"),
-            "#ffb340",
+            ThemeToken.Amber,
             null,
             [(I18n.T("ui.voice.download.model"), () =>
             {
@@ -1632,7 +1633,7 @@ public partial class SettingsWindow : WindowBase
             if (result.Success)
             {
                 SetPluginStatus(I18n.T("ui.voice.ready"));
-                App.Controller.Bubble?.ShowToast(I18n.T("ui.voice.ready"), "#34c759", TimeSpan.FromSeconds(4));
+                App.Controller.Bubble?.ShowToast(I18n.T("ui.voice.ready"), ThemeToken.Green, TimeSpan.FromSeconds(4));
             }
             else
             {
@@ -1706,12 +1707,12 @@ public partial class SettingsWindow : WindowBase
         ProviderList.Items.Clear();
         foreach (var p in _working)
         {
-            var dotColor = p.IsConfigured ? "#4cc38a" : "#e0a030";
+            var dotBrush = p.IsConfigured ? UiTheme.B(ThemeToken.DotOk) : UiTheme.B(ThemeToken.DotWarning);
             var panel = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8 };
             panel.Children.Add(new Border
             {
                 Width = 8, Height = 8, CornerRadius = new Avalonia.CornerRadius(4),
-                Background = new SolidColorBrush(Color.Parse(dotColor)),
+                Background = dotBrush,
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
             });
             var displayName = p.Name == "默认" && I18n.Lang == "en" ? "Default" : p.Name;
@@ -1719,6 +1720,8 @@ public partial class SettingsWindow : WindowBase
             {
                 Text = displayName + (p.Name == _activeName ? I18n.T("ui.in.use") : ""),
                 FontSize = 13.5,
+                // 选中行底色由 Fluent 主题给（深色=实心强调蓝，浅色=淡蓝）：文字显式取主题文字色，浅色下才不会白字压淡蓝
+                Foreground = UiTheme.B(ThemeToken.TextWhite),
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
             });
             ProviderList.Items.Add(panel);

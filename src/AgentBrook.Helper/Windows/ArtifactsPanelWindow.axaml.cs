@@ -22,10 +22,10 @@ public partial class ArtifactsPanelWindow : Window
     /// <summary>层叠量（物理像素）：面板左缘压进主窗口客户区右缘的深度，衬在主窗口圆角后方。</summary>
     public const double OverlapPx = 10;
 
-    private static readonly IBrush PanelTextMain = new SolidColorBrush(Color.Parse("#e6e6e6"));
-    private static readonly IBrush PanelTextDim = new SolidColorBrush(Color.Parse("#9a9a9a"));
-    private static readonly IBrush PanelTextLink = new SolidColorBrush(Color.Parse("#6cb6ff"));
-    private static readonly IBrush PanelTextBad = new SolidColorBrush(Color.Parse("#d08080"));
+    private static readonly IBrush PanelTextMain = UiTheme.B(ThemeToken.TextMain);
+    private static readonly IBrush PanelTextDim = UiTheme.B(ThemeToken.TextTertiary);
+    private static readonly IBrush PanelTextLink = UiTheme.B(ThemeToken.LinkText);
+    private static readonly IBrush PanelTextBad = UiTheme.B(ThemeToken.RedTextSoft);
 
     /// <summary>用户点击头部关闭按钮：宿主据此灭灯顶栏按钮并持久化开合状态。</summary>
     public event Action? CloseRequested;

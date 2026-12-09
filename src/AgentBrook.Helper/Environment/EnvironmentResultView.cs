@@ -25,18 +25,18 @@ internal static class EnvironmentResultView
         list.Children.Clear();
         foreach (var result in results)
         {
-            var color = result.Status switch
+            var brush = result.Status switch
             {
-                CheckStatus.Ok => "#4cc38a",
-                CheckStatus.Warning => "#e0a030",
-                CheckStatus.Error => "#ff6b6b",
-                _ => "#8a8a8a",
+                CheckStatus.Ok => UiTheme.B(ThemeToken.DotOk),
+                CheckStatus.Warning => UiTheme.B(ThemeToken.DotWarning),
+                CheckStatus.Error => UiTheme.B(ThemeToken.Red),
+                _ => UiTheme.B(ThemeToken.TextSecondary),
             };
             var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
             grid.Children.Add(new Border
             {
                 Width = 10, Height = 10, CornerRadius = new CornerRadius(5),
-                Background = Brush.Parse(color), Margin = new Thickness(0, 0, 10, 0),
+                Background = brush, Margin = new Thickness(0, 0, 10, 0),
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
             });
             var content = new StackPanel { Spacing = 2 };
@@ -44,18 +44,18 @@ internal static class EnvironmentResultView
             content.Children.Add(new TextBlock
             {
                 Text = result.Title, FontSize = 13.5, FontWeight = FontWeight.SemiBold,
-                Foreground = Brush.Parse("#f0f0f0"), TextWrapping = TextWrapping.Wrap,
+                Foreground = UiTheme.B(ThemeToken.TextTitle), TextWrapping = TextWrapping.Wrap,
             });
             content.Children.Add(new TextBlock
             {
-                Text = result.Message, FontSize = 12, Foreground = Brush.Parse("#b0b0b0"),
+                Text = result.Message, FontSize = 12, Foreground = UiTheme.B(ThemeToken.TextMessage),
                 TextWrapping = TextWrapping.Wrap,
             });
             if (!string.IsNullOrWhiteSpace(result.Solution))
                 content.Children.Add(new TextBlock
                 {
                     Text = I18n.T("ui.solution.value", result.Solution), FontSize = 11.5,
-                    Foreground = Brush.Parse("#d29922"), TextWrapping = TextWrapping.Wrap,
+                    Foreground = UiTheme.B(ThemeToken.AmberText), TextWrapping = TextWrapping.Wrap,
                 });
             grid.Children.Add(content);
             if (result.CanRepair || repairOther is not null && result.Status == CheckStatus.Error &&
@@ -71,7 +71,7 @@ internal static class EnvironmentResultView
                 grid.Children.Add(button);
             }
             list.Children.Add(grid);
-            list.Children.Add(new Border { Height = 1, Background = Brush.Parse("#333333"), Margin = new Thickness(0, 6, 0, 0) });
+            list.Children.Add(new Border { Height = 1, Background = UiTheme.B(ThemeToken.Line), Margin = new Thickness(0, 6, 0, 0) });
         }
     }
 }

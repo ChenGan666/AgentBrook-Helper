@@ -45,7 +45,7 @@ public partial class SettingsWindow
             list.Children.Add(new TextBlock
             {
                 Text = I18n.T("ui.mcp.not.ready"),
-                Foreground = new SolidColorBrush(Color.Parse("#8a8a8a")),
+                Foreground = UiTheme.B(ThemeToken.TextSecondary),
                 FontSize = 12.5,
                 TextWrapping = TextWrapping.Wrap,
             });
@@ -62,7 +62,7 @@ public partial class SettingsWindow
             list.Children.Add(new TextBlock
             {
                 Text = I18n.T("ui.mcp.empty"),
-                Foreground = new SolidColorBrush(Color.Parse("#8a8a8a")),
+                Foreground = UiTheme.B(ThemeToken.TextSecondary),
                 FontSize = 12.5,
             });
             return;
@@ -81,17 +81,17 @@ public partial class SettingsWindow
             .FirstOrDefault(c => string.Equals(c.ServerName, server.Name, StringComparison.OrdinalIgnoreCase));
 
         // 状态：已停用（灰）→ 已连接（绿，带工具数）→ 已启用但未连接（红）
-        var (dotColor, statusText) = !server.Enabled
-            ? ("#8e8e93", I18n.T("ui.mcp.status.disabled"))
+        var (dotBrush, statusText) = !server.Enabled
+            ? (UiTheme.B(ThemeToken.GrayStatus), I18n.T("ui.mcp.status.disabled"))
             : connected is not null
-                ? ("#34c759", I18n.T("ui.mcp.status.connected", connected.Tools.Count))
-                : ("#ff453a", I18n.T("ui.mcp.status.not.connected"));
+                ? (UiTheme.B(ThemeToken.Green), I18n.T("ui.mcp.status.connected", connected.Tools.Count))
+                : (UiTheme.B(ThemeToken.RedDot), I18n.T("ui.mcp.status.not.connected"));
 
         var dot = new Ellipse
         {
             Width = 9,
             Height = 9,
-            Fill = new SolidColorBrush(Color.Parse(dotColor)),
+            Fill = dotBrush,
             VerticalAlignment = VerticalAlignment.Center,
         };
 
@@ -118,7 +118,7 @@ public partial class SettingsWindow
         {
             Text = commandSummary,
             FontSize = 11.5,
-            Foreground = new SolidColorBrush(Color.Parse("#8a8a8a")),
+            Foreground = UiTheme.B(ThemeToken.TextSecondary),
             TextWrapping = TextWrapping.Wrap,
         };
         if (commandSummary.Length > 0)
@@ -129,7 +129,7 @@ public partial class SettingsWindow
         {
             Text = statusText,
             FontSize = 11.5,
-            Foreground = new SolidColorBrush(Color.Parse(server.Enabled ? "#9a9a9a" : "#7a7a7a")),
+            Foreground = (server.Enabled ? UiTheme.B(ThemeToken.TextTertiary) : UiTheme.B(ThemeToken.TextFaint)),
         };
         info.Children.Add(statusLine);
 

@@ -167,6 +167,12 @@ IM 来的消息执行**与主界面输入完全相同的 Agent 回合**：多轮
 
 更新怎么装上去，两个平台不一样。**Windows 下载的是安装程序**（Inno Setup 打的安装包）：校验 SHA256 后直接运行它，Helper 随即退出，安装程序静默地把新版本装到当前目录，结束时把 Helper 重新拉起来。全程不经过命令行，也不由脚本去覆盖程序文件。安装进度可见、装到一半不能取消；安装程序没能启动时（例如被安全软件拦截），Helper 不会关闭，而是说明原因并给出手动下载入口。**macOS** 下载的是完整 `.app` 的 zip：旁路暂存、去掉隔离属性、重签、原子换入后重启。更新包带 SHA256 校验值，下载后校验；Windows 的安装程序没有校验值就不会运行。官方更新服务走 HTTPS。
 
+### 深色与浅色主题
+
+设置 → 外观 → 界面主题，决定整个应用的长相：**跟随系统**、**深色**或**浅色**，下拉里三项各带图标。选完立即生效——所有窗口同时换肤，不用重启——并且会记住，下次启动沿用。
+
+深色就是 Helper 一直以来的配色，原样保留，也仍是默认值：已有安装的界面不会变。浅色是新做的一套——白色卡片、浅灰的窗口和侧栏——文字在各种底色上都看得清。选「跟随系统」时，应用随 macOS / Windows 的系统外观走。
+
 ## 工作方式
 
 两个宿主共用一颗内核。`AgentBrook.Agent.Core` 对外暴露 `BrookAgent.RunAsync`，产出一串事件流——状态变化、文本增量、工具开始/完成、Token 用量、回合结束。宿主消费这条流，各自决定怎么渲染。
@@ -299,7 +305,7 @@ cd src/AgentBrook.Agent && dotnet run
 | `workspace/models/tts/`、`workspace/voice/tts-log.txt` | 语音播报模型文件（SHA-256 校验）与播报诊断日志（合成/播放耗时与错误码，不含播报文本） |
 | `workspace/.ctx-archive/` | 存档：历史里两个用户回合之前的工具结果会折叠成带路径的占位符，压缩时裁掉的早期对话原文也存这里（按会话分目录，`read_file` 可取回；会话删除时一并清理） |
 | `workspace/memory/archive/` | `memory_write` 覆写记忆文件前的自动备份（每个文件保留最近 20 份） |
-| `workspace/settings.json` | 助手名字、气泡图标、语言、默认提示词 |
+| `workspace/settings.json` | 助手名字、气泡图标、语言、默认提示词、界面主题 |
 | `workspace/im/config.json` | IM 通道配置与授权方式（`InteractionMode`：`chat` 默认 / `auto` 自动放行） |
 | `workspace/memory/`、`skills/`、`attachments/`、`projects/` | 记忆、技能、附件、团队项目（`projects/<日期>-<id>/` 下为各成员 `workers/<名字>/`（含独立记忆与 `session.json`）、`shared/`、`messages/` 消息总线与 `audit.log`） |
 

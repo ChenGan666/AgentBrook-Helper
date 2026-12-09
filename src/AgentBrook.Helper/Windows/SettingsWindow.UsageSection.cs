@@ -230,7 +230,7 @@ public partial class SettingsWindow
         {
             Text = I18n.T("ui.usage.tasks.row", WorkspaceUsage.FormatSize(task.IntermediateBytes), task.DeliverableFiles, idleDays),
             FontSize = 11.5,
-            Foreground = new SolidColorBrush(Color.Parse("#8a8a8a")),
+            Foreground = UiTheme.B(ThemeToken.TextSecondary),
             TextWrapping = TextWrapping.Wrap,
         });
 
@@ -277,7 +277,7 @@ public partial class SettingsWindow
     {
         Text = text,
         FontSize = 12.5,
-        Foreground = new SolidColorBrush(Color.Parse("#8a8a8a")),
+        Foreground = UiTheme.B(ThemeToken.TextSecondary),
         TextWrapping = TextWrapping.Wrap,
     };
 
@@ -296,7 +296,7 @@ public partial class SettingsWindow
             Text = value,
             FontSize = 13,
             FontWeight = weight,
-            Foreground = new SolidColorBrush(Color.Parse(highlight ? "#ffb340" : "#e6e6e6")),
+            Foreground = (highlight ? UiTheme.B(ThemeToken.AmberBrightText) : UiTheme.B(ThemeToken.TextMain)),
             VerticalAlignment = VerticalAlignment.Center,
         };
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };

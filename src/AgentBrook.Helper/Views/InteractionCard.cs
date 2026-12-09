@@ -77,7 +77,7 @@ public sealed class InteractionCard : StackPanel
             {
                 Data = StreamGeometry.Parse(iconData),
                 Width = 12, Height = 12,
-                Foreground = new SolidColorBrush(Color.Parse("#8a8a8a")),
+                Foreground = UiTheme.B(ThemeToken.TextSecondary),
                 VerticalAlignment = VerticalAlignment.Center,
                 [Grid.ColumnProperty] = col++,
             });
@@ -86,14 +86,14 @@ public sealed class InteractionCard : StackPanel
         {
             Text = title,
             FontSize = 12,
-            Foreground = titleBrush ?? new SolidColorBrush(Color.Parse("#c8c8c8")),
+            Foreground = titleBrush ?? UiTheme.B(ThemeToken.TextOption),
             VerticalAlignment = VerticalAlignment.Center,
             [Grid.ColumnProperty] = col++,
         });
         _summaryText = new TextBlock
         {
             FontSize = 12,
-            Foreground = new SolidColorBrush(Color.Parse("#8a8a8a")),
+            Foreground = UiTheme.B(ThemeToken.TextSecondary),
             VerticalAlignment = VerticalAlignment.Center,
             MaxLines = 1,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -112,7 +112,7 @@ public sealed class InteractionCard : StackPanel
         {
             Data = ChevronDown,
             Width = 12, Height = 12,
-            Foreground = new SolidColorBrush(Color.Parse("#8a8a8a")),
+            Foreground = UiTheme.B(ThemeToken.TextSecondary),
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(2, 0, 0, 0),
             [Grid.ColumnProperty] = col,
@@ -140,19 +140,7 @@ public sealed class InteractionCard : StackPanel
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Stretch,
             RenderTransform = new TranslateTransform(),
-            Background = new LinearGradientBrush
-            {
-                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-                EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
-                GradientStops =
-                {
-                    new GradientStop(Color.FromArgb(0, 255, 255, 255), 0),
-                    new GradientStop(Color.FromArgb(14, 255, 255, 255), 0.22),
-                    new GradientStop(Color.FromArgb(44, 255, 255, 255), 0.5),    // 波峰
-                    new GradientStop(Color.FromArgb(14, 255, 255, 255), 0.78),
-                    new GradientStop(Color.FromArgb(0, 255, 255, 255), 1),
-                },
-            },
+            Background = UiTheme.Shimmer,
         };
         var headWrap = new Grid { ClipToBounds = true };
         headWrap.Children.Add(_shimmer);      // 先加：绘制在标题文字下层
@@ -165,7 +153,7 @@ public sealed class InteractionCard : StackPanel
         {
             Content = _innerToggleText,
             Background = Brushes.Transparent,
-            Foreground = new SolidColorBrush(Color.Parse("#8a8a8a")),
+            Foreground = UiTheme.B(ThemeToken.TextSecondary),
             FontSize = 12,
             Padding = new Thickness(0, 6, 0, 0),
             BorderThickness = new Thickness(0),
@@ -189,8 +177,8 @@ public sealed class InteractionCard : StackPanel
 
         _card = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#242424")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#3a3a3a")),
+            Background = UiTheme.B(ThemeToken.BgCardInteraction),
+            BorderBrush = UiTheme.B(ThemeToken.LineCard),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(12, 9),
@@ -262,17 +250,17 @@ public sealed class InteractionCard : StackPanel
     /// <summary>更新业务状态：统一的状态文案与颜色映射。</summary>
     public void SetState(InteractionState state, string? statusText = null)
     {
-        var (key, color) = state switch
+        var (key, brush) = state switch
         {
-            InteractionState.Running => ("ui.state.running", "#2f7bff"),
-            InteractionState.Done => ("ui.state.done", "#8a8a8a"),
-            InteractionState.Rejected => ("ui.state.rejected", "#ff8a80"),
-            InteractionState.Cancelled => ("ui.state.cancelled", "#8a8a8a"),
-            InteractionState.Failed => ("ui.state.failed", "#ff8a80"),
-            _ => ("ui.state.pending", "#d29922"),
+            InteractionState.Running => ("ui.state.running", UiTheme.B(ThemeToken.Accent)),
+            InteractionState.Done => ("ui.state.done", UiTheme.B(ThemeToken.TextSecondary)),
+            InteractionState.Rejected => ("ui.state.rejected", UiTheme.B(ThemeToken.RedText)),
+            InteractionState.Cancelled => ("ui.state.cancelled", UiTheme.B(ThemeToken.TextSecondary)),
+            InteractionState.Failed => ("ui.state.failed", UiTheme.B(ThemeToken.RedText)),
+            _ => ("ui.state.pending", UiTheme.B(ThemeToken.AmberText)),
         };
         _statusText.Text = statusText ?? I18n.T(key);
-        _statusText.Foreground = new SolidColorBrush(Color.Parse(color));
+        _statusText.Foreground = brush;
         SetShimmer(state == InteractionState.Running);   // 执行中：标题行流光扫过
     }
 
