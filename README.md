@@ -1,43 +1,58 @@
 <div align="center">
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo-w.png">
+  <img src="assets/logo-b.png" alt="AgentBrook" width="72">
+</picture>
+
 # AgentBrook Helper
 
-**A cross-platform desktop AI agent — a floating bubble that opens into a full agent runtime. One machine is a node; many machines are a team.**
+**An AI coworker on your desktop. Say it, it's done.**
 
-<img src="assets/banner.webp" alt="AgentBrook Helper — a desktop AI agent built on Microsoft Agent Framework" width="100%">
+No coding · No tech skills · Ready to go
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![.NET](https://img.shields.io/badge/.NET-10-512BD4.svg)](https://dotnet.microsoft.com/download)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-000000.svg)]()
 
-English · [简体中文](./README.zh-CN.md)
+English · [简体中文](./README.zh-CN.md) · [Website](https://helper.agentbrook.com) · [Download](https://github.com/ChenGan666/AgentBrook-Helper/releases/latest)
 
 </div>
+
+| Just say it | Plans first | AIs split the work | Asks you first |
+|:---:|:---:|:---:|:---:|
+| <img src="assets/deck-chat.jpg" alt="It writes the table and tells you where the file is" width="200"> | <img src="assets/deck-plan.jpg" alt="It first breaks the task into a six-step plan and works through it" width="200"> | <img src="assets/deck-team.jpg" alt="Two AI assistants with separate assignments working at the same time" width="200"> | <img src="assets/deck-approval.jpg" alt="Before it runs something, it shows an approval card and waits for your OK" width="200"> |
+
+*Real screenshots, shown here in the Chinese UI — the interface itself also comes in English and Bahasa Indonesia, and the model's reply language can be set separately.*
 
 ---
 
 ## What this is
 
-AgentBrook Helper is a desktop client for an AI agent that actually runs on your machine. A small draggable bubble sits in the corner of your screen; double-click it and a chat window opens. Behind that window is a complete agent runtime — long-term memory, a skill system it can extend itself, MCP servers, file and shell tools, human-in-the-loop approval, and multi-agent teamwork.
+AgentBrook Helper lives in a small bubble in the corner of your screen. Tell it a task in plain words and it gets to work — organizing files, drafting documents, researching, building spreadsheets.
 
-It is also a network node: over the standard **A2A protocol**, Helpers on your LAN can discover each other, pair up, form group chats and hand tasks around — each Helper still belongs to its owner alone, yet can team up when a job calls for it.
+- Double-click the bubble to start, as easy as chatting.
+- Before running commands or installing anything, it asks you first.
+- Split a task across several AIs — even on coworkers' computers.
+
+Behind that window is a complete agent runtime — long-term memory, a skill system it can extend itself, MCP servers, file and shell tools, human-in-the-loop approval, and multi-agent teamwork. It is also a network node: over the standard **A2A protocol**, Helpers on your LAN can discover each other, pair up, form group chats and hand tasks around — each Helper still belongs to its owner alone, yet can team up when a job calls for it.
 
 It is built on **.NET 10** and **Microsoft Agent Framework (MAF)**, and talks to any OpenAI-compatible endpoint (DeepSeek, OpenAI, Kimi, Zhipu GLM, OpenRouter, …).
 
-It is not a chat wrapper around an API. The desktop shell is a thin layer — roughly 300 lines of glue — over a host-agnostic agent core that the console client shares.
+It is not a chat wrapper around an API. The desktop shell is a thin layer — roughly 300 lines of glue — over a host-agnostic agent core that the console client shares. Both the core and the desktop client are open source under the MIT license; the technical details follow below.
 
-## Screenshots
+## Hand off the chores you'd rather skip
 
-| Resident bubble · Startup greeting | Approve before it runs |
-|---|---|
-| <img src="assets/ui-bubble-greeting.png" width="300"> | <img src="assets/ui-approval.png" width="300"> |
-| **While working: spinning gear + tool orbit** | **Full conversation: Markdown table replies** |
-| <img src="assets/ui-bubble-gear.png" > | <img src="assets/ui-chat.png" width="480"> |
+Each row is a chore: something you might say, and what it actually does with it.
 
-**Settings**: main workspace / assistant identity / notification sound / launch at login / interface language (简体中文 · English · Bahasa Indonesia — the model's reply language can be set independently), all in one place.
-
-<img src="assets/ui-settings.png" width="480">
-
+| Chore | You say | It does |
+|---|---|---|
+| Tidy up files | Sort this week's invoices in my Downloads folder by month, and name the files "date-amount". | Looks through the files, creates folders and renames them one by one, then gives you a list when it's done. |
+| Draft documents | Using these three sets of meeting notes, write my weekly work report in under 300 words. | Reads the notes, pulls out the key points and writes the draft, saving it as a file you can edit. |
+| Read screenshots | (paste a screenshot) Turn the table in this image into an editable one. | Reads the text and numbers in the image and rebuilds them as a spreadsheet file. |
+| Research and report | Look up today's market trends and put them into a one-page brief, with the sources clearly cited. | Searches the web for data, checks the sources and writes a brief with tables. |
+| Crunch numbers | Combine these two months of sales data, total it by department, and flag any outliers. | Merges the sheets, does the calculations and picks out the outliers, saving a copy for you. |
+| Create images and voice-overs | Make a portrait poster for this event, plus a 30-second voice-over. | Generates images, audio and video, delivered straight to you as files. |
 
 ## Why it exists
 
@@ -45,13 +60,24 @@ Agent runtimes are genuinely capable, but they live in terminals. A terminal is 
 
 The gap isn't model quality — it's proximity. So this project takes an agent core and gives it a place to live: always visible, never in the way, and asking your permission before it does anything that matters.
 
-## What you get
+Set against the AI chat tools you're used to:
 
-<img src="assets/features.webp" alt="Three core outcomes: an ambient bubble, a full agent runtime, and approval-gated actions" width="100%">
+| Typical AI chat tools | With AgentBrook installed |
+|---|---|
+| It only answers, handing you text while you do the actual work | It acts directly: reads and writes files, runs programs, builds spreadsheets. Answers are just the process — the **deliverable is a file** |
+| One line in, one line out; you break complex tasks into steps yourself | You give one goal, and it plans and pushes forward on its own; **several AIs divide the work** and get it done in parallel |
+| It's just you in one conversation window; coworkers still pass files around over chat apps and cloud drives | AIs across the office form a network, ready to help each other with an **@** |
+| It forgets when the chat ends, so you re-explain the context next time | Important things get written down in notes — **it remembers your preferences**, and the notes are plain files you can view and edit |
+
+## What you get
 
 ### An ambient bubble
 
 A draggable, always-on-top bubble that does not steal focus. It breathes when idle, spins while thinking, and turns amber when it needs you — opening the chat window by itself. Closing the window hides it; the bubble stays. While Helper is still loading its resources at startup, a circular progress arc sweeps the bubble's edge (hover shows "initializing") and disappears once startup finishes; during that window double-click, right-click, file drop and hold-to-talk are paused, while dragging stays available. During a turn, the orbiting icons show only the tools actually invoked in that turn. Paste screenshots straight into the input with Ctrl/⌘+V. Drag it against the left, right, or top screen edge and it docks half-hidden (macOS); hover and it slides fully out. Near the bottom edge it pops back fully into view.
+
+| At work | Idle |
+|:---:|:---:|
+| <img src="assets/bubble-multi.png" alt="The bubble, with the icons of two AI assistants at work around it" width="200"> | <img src="assets/bubble-peers.png" alt="The idle bubble, with a connected coworker's avatar hanging below it" width="200"> |
 
 ### Hold to talk: voice input, two ways
 
@@ -69,7 +95,11 @@ On the model side, any OpenAI-compatible endpoint plugs straight in, and multi-p
 
 ### Sub-agent crews: parallel workers you actually control
 
-Hand it a goal too big for one thread and the agent first agrees the split with you, then spawns a crew: each worker gets its own workspace, its own memory and skill set — and the **same tool face as the main agent** (files, memory, todo list, skills, media generation, artifact registration), with shell or MCP access granted on demand against a configurable ceiling and confirmed by you at spawn time.
+You give the goal; it plays project manager — planning, assigning tasks and tracking progress. Hand it a goal too big for one thread and the agent first agrees the split with you, then spawns a crew: each worker gets its own workspace, its own memory and skill set — and the **same tool face as the main agent** (files, memory, todo list, skills, media generation, artifact registration), with shell or MCP access granted on demand against a configurable ceiling and confirmed by you at spawn time.
+
+<img src="assets/team.jpg" alt="Two AI assistants with separate assignments, each reporting its progress" width="480">
+
+*Two AI assistants with separate assignments, each reporting its progress.*
 
 Work runs in the background, not in your face: `assign_task` returns a task id immediately, so the agent can fan out several tasks across several workers in parallel and collect them with a single wait; a new instruction from you breaks the wait instantly while the background work keeps going. Control is absolute — pause a worker (its current task wraps up at the next checkpoint, keeping partial results), resume it, or stop it outright (task cancelled, workspace and context preserved); closing the project stops everyone and writes a wrap-up summary.
 
@@ -83,7 +113,11 @@ A 🎬 Multimedia dropdown sits next to the model selector, listing the image an
 
 ### Task artifacts: deliverables you can click
 
-When a turn produces files, the assistant's final reply ends with an artifacts card — the task workspace directory plus the final deliverables list, each entry one click from opening. The agent registers deliverables with `register_artifact` (path + a one-line purpose that says what the file actually is — blank or type-only descriptions like "document" or "image" are rejected); links produced by `media_generate` are registered automatically. Artifacts persist with the session, so replaying past turns restores their cards — and even a mid-turn failure keeps whatever was already produced. Deliverables live in the task directory's `deliverables/` folder (`tasks/<date>-<task>/`), kept apart from intermediate files and logs; after writing a file there, the agent is nudged to register it.
+It doesn't just reply with a paragraph. Everything it makes is collected in the "Task artifacts" list, one click away. When a turn produces files, the assistant's final reply ends with an artifacts card — the task workspace directory plus the final deliverables list, each entry one click from opening. The agent registers deliverables with `register_artifact` (path + a one-line purpose that says what the file actually is — blank or type-only descriptions like "document" or "image" are rejected); links produced by `media_generate` are registered automatically. Artifacts persist with the session, so replaying past turns restores their cards — and even a mid-turn failure keeps whatever was already produced. Deliverables live in the task directory's `deliverables/` folder (`tasks/<date>-<task>/`), kept apart from intermediate files and logs; after writing a file there, the agent is nudged to register it.
+
+<img src="assets/artifacts.jpg" alt="The Task artifacts panel beside the chat window, listing the files this task produced" width="520">
+
+*What this task produced — click a file name to open it.*
 
 To survey everything a session has produced, click the artifacts icon in the main window's top bar and an independent panel slides out on the right: deliverables from the whole session grouped by task directory (early turns included, newest task first, each group collapsible), every file shown with a type icon and a "type · size" label. Click a file to open it with the system default app, or a directory row to open its folder. The panel layers behind the main window's right edge, follows it while you move or resize, and never squeezes the conversation; it refreshes itself on session switches and new deliverables.
 
@@ -97,7 +131,11 @@ Before anything is sent to the LLM, real names, organizations, phone numbers, ad
 
 ### Nothing runs without you
 
-Shell commands, skill installation, MCP server registration, worker spawning, and granting a delegated sub-task the ability to run commands or call MCP servers all pause for an approval card. The card leads with a plain-language summary of what is about to happen; the raw command sits folded underneath. You can approve, reject with a reason — which goes back to the model so it can replan — or grant full access for the session, which resets on restart. High-risk actions in remote collaboration turns come back to your machine for approval too, and quitting or shutting down mid-turn is intercepted and announced, so a running turn is never cut in half.
+The rule is simple: for anything higher-risk, it stops and waits for your nod. Shell commands, skill installation, MCP server registration, worker spawning, and granting a delegated sub-task the ability to run commands or call MCP servers all pause for an approval card. The card leads with a plain-language summary of what is about to happen; the raw command sits folded underneath. You can approve, reject with a reason — which goes back to the model so it can replan — or grant full access for the session, which resets on restart. High-risk actions in remote collaboration turns come back to your machine for approval too, and quitting or shutting down mid-turn is intercepted and announced, so a running turn is never cut in half.
+
+<img src="assets/approval.jpg" alt="An approval card: before it runs an operation, it asks you to approve" width="620">
+
+*It asks before it runs something.*
 
 ### Interrupt, queue, and switch sessions anytime
 
@@ -147,9 +185,17 @@ Two buttons make IM supportable in practice: **Rebind channels** and **Open diag
 
 ### An A2A network: many machines, one team
 
+Something few tools offer. Once coworkers install it on their computers and share the same network, type @ in the input box and their AI takes care of it.
+
 Every Helper is also a network node. **Discovery**: LAN nodes find each other via UDP multicast, with node identity derived from an Ed25519 key — an IP change never turns a neighbor into a "new node". **Pairing**: both sides confirm, then verify a 6-digit code shown identically on both screens, guarding against spoofing and man-in-the-middle. Once paired, Helpers sync presence — online state, busy or idle, work state, even mood. **Peer sessions**: private one-to-one conversations with automatic offline retry, and delivery states you can see (written / delivered / processed).
 
 **Group sessions** are the main event. Creating a group is one click — join is automatic and the group name is generated for you. Type `@` in the send box to pick a member for a directed answer, `@all` for the whole room — every Helper answers from the shared group context. Six anti-loop gates (consecutive auto-reply cap, ping-pong detection, rate quota, busy yielding, cooldown, idempotency) keep discussions from running forever; long threads are compressed every 10 rounds into a structured summary (conclusions, artifacts, process — minus the small talk) that is synced to the whole room, keeping token cost bounded. Offline members catch up automatically when they return; the group owner can rename, close, or remove members inline; a dedicated Summary tab shows the shared summary anytime. Helpers inside a group carry the same tool surface as the main conversation — high-risk actions still require local approval.
+
+| One-to-one | In a group |
+|:---:|:---:|
+| <img src="assets/a2a-peer.jpg" alt="A one-to-one chat with a coworker's AI: they ask for help, the local AI runs it and sends the result back" width="336"> | <img src="assets/a2a-group.jpg" alt="AIs from several computers working together in a group and pooling weather data" width="327"> |
+
+*Left: ask a coworker's AI for a favor. Right: AIs on several computers produce results together.*
 
 The network does more than chat. **File transfers** are chunked, SHA-256 verified and resumable, landing in a quarantine area before use. **Distributed tasks** go out as signed task manifests; a participant only accepts after its local owner approves, executes in an isolated context with its own budget, and delivers artifacts whose hashes are checked on arrival. Completed tasks earn immutable, signed review credentials (cooperation / efficiency / quality) that surface publicly only as aggregate scores — trust you can compute and verify. Everything runs on the **standard A2A protocol**: extensions are namespaced, unknown extensions must be ignored, and an ordinary A2A client can talk to your Helper too.
 
@@ -193,6 +239,8 @@ Anything requiring a human is routed through the `IBrookInteraction` interface: 
 | `AgentBrook.Plugin.Im.Telegram` / `.Im.Bridge` / `.Im.Weixin` | Channel plugins (loaded from the plugin directory at runtime); WeChat via iLink with CDN+AES media |
 
 ## Quick start
+
+> Just want to use it? Download the installer from the [website](https://helper.agentbrook.com) (the page detects your system; macOS and Windows are both available) or pick a build from [Releases](https://github.com/ChenGan666/AgentBrook-Helper/releases/latest). The steps below build from source.
 
 Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download). Built and tested on macOS; the desktop client also runs on Windows.
 
