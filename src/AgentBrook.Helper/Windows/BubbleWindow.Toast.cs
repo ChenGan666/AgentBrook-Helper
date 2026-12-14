@@ -14,7 +14,7 @@ namespace AgentBrook.Helper.Windows;
 // 提示卡：气泡旁弹出的问候/审批/提问卡（最多 3 张，点按可跳转或就地答复）。
 public partial class BubbleWindow
 {
-    private Rect _lastToastBounds;
+    private Rect _lastBottomBounds;
 
     // ───────────────────────── F1/F2：气泡提示卡（问候语 / 审批 / 提问） ─────────────────────────
     /// <summary>剥离文本中的内联图片（data:image/...;base64,...）：头像走 PeerIconView 渲染，正文不留 base64 刷屏。</summary>
@@ -211,16 +211,18 @@ public partial class BubbleWindow
         tcs.Task.ContinueWith(_ => Dispatcher.UIThread.Post(closeToast));
     }
 
-    /// <summary>有在线伙伴时把提示卡下移到收拢头像下方，互不遮挡。</summary>
+    /// <summary>有在线伙伴时把气泡下方内容（过程说明卡 + 提示卡）下移到收拢头像下方，互不遮挡。</summary>
     private void UpdateToastOffset()
     {
-        const double defaultTop = 110;
+        // 128：让开气泡外围轨道图标（默认位置见 BubbleWindow.axaml）
+        const double defaultTop = 128;
         var top = _peerBubbles?.HasPeers == true
             ? Math.Max(defaultTop, 72 + LanPeerBubbleOptions.CollapsedArcRadius + LanPeerBubbleOptions.CollapsedSize / 2 + 6)
             : defaultTop;
-        if (Math.Abs(_toastPanel.Margin.Top - top) > 0.1)
+        if (Math.Abs(_bottomStack.Margin.Top - top) > 0.1)
         {
-            _toastPanel.Margin = new Thickness(0, top, 0, 0);
+            // 底部留 8：卡片圆角不贴着窗口下缘（窗口高度随内容自适应）
+            _bottomStack.Margin = new Thickness(0, top, 0, 8);
         }
     }
 }

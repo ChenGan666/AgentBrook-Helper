@@ -212,7 +212,7 @@ public sealed class GroupAutoTalkProcessor
             // 高风险工具（RequireApprovalTools 包裹）会产出 ToolApprovalRequestContent，
             // 由下方审批循环走本机 HITL（气泡 toast + Inbox 留痕），批准后才能继续执行。
             var (model, client) = _assistant.Agent!.ResolveActiveClient();
-            var tools = _assistant.Agent!.ToolSet;
+            var tools = Core.Browser.BrowserToolsAdapter.FilterForExternalAgent(_assistant.Agent!.ToolSet);
 
             var options = new ChatOptions
             {

@@ -22,6 +22,7 @@ namespace AgentBrook.Helper.Windows;
 ///
 /// 功能区拆分（同为 partial BubbleWindow，私有成员跨文件共享）：
 ///   BubbleWindow.Orbit.cs       工具/子Agent 轨道图标
+///   BubbleWindow.Feed.cs        过程说明滚动卡（主窗口非活动时显示模型的说明/反馈文本）
 ///   BubbleWindow.Toast.cs       提示卡（问候/审批/提问）
 ///   BubbleWindow.Positioning.cs 布局常量、位置持久化、macOS 紧凑模式、圆心换算
 ///   BubbleWindow.Dock.cs        磁吸贴边半隐 / 悬停滑出
@@ -40,6 +41,7 @@ public partial class BubbleWindow : Window
     private readonly Avalonia.Controls.Shapes.Path _bubbleIcon;
     private readonly Canvas _orbitLayer;
     private readonly StackPanel _toastPanel;
+    private readonly StackPanel _bottomStack;   // 气泡下方内容栈（过程滚动卡 + 提示卡），偏移/命中区以它为准
     private DateTime _lastPressTime = DateTime.MinValue;
 
     /// <summary>伙伴气泡：局域网在线已配对 Helper 头像（状态/布局/动画见 LanPeerBubbles.cs）。</summary>
@@ -59,6 +61,7 @@ public partial class BubbleWindow : Window
         _bubbleIcon = this.FindControl<Avalonia.Controls.Shapes.Path>("BubbleIcon")!;
         _orbitLayer = this.FindControl<Canvas>("OrbitLayer")!;
         _toastPanel = this.FindControl<StackPanel>("ToastPanel")!;
+        _bottomStack = this.FindControl<StackPanel>("BottomStack")!;
         _root = this.FindControl<Panel>("Root")!;   // 语音长按判定（Voice partial）与拖拽共用
         var root = _root;
         _peerLayer = this.FindControl<Canvas>("PeerLayer")!;
@@ -157,13 +160,13 @@ public partial class BubbleWindow : Window
         }
         Closed += (_, _) => _peerBubbles.Dispose();
 
-        // 提示卡加入后 Bounds 才在布局完成时生效；逐次布局监听，尺寸变化即刷新命中区
+        // 气泡下方内容（过程卡/提示卡）加入后 Bounds 才在布局完成时生效；逐次布局监听，尺寸变化即刷新命中区
         // （否则 Windows 上 SetWindowRgn 会把新卡片裁成只剩一条边框）
-        _toastPanel.LayoutUpdated += (_, _) =>
+        _bottomStack.LayoutUpdated += (_, _) =>
         {
-            if (_toastPanel.Bounds != _lastToastBounds)
+            if (_bottomStack.Bounds != _lastBottomBounds)
             {
-                _lastToastBounds = _toastPanel.Bounds;
+                _lastBottomBounds = _bottomStack.Bounds;
                 UpdateClickThroughRegion();
             }
         };
@@ -197,6 +200,7 @@ public partial class BubbleWindow : Window
         };
 
         InitStartupGate();   // 初始化等待环订阅 + 交互门卫状态（见 BubbleWindow.Init.cs）
+        InitFeed();          // 处理过程滚动卡（见 BubbleWindow.Feed.cs）
     }
 
     private void InitializeComponent() => AvaloniaXamlLoader.Load(this);

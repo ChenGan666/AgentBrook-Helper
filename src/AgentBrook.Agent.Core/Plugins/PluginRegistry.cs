@@ -112,9 +112,16 @@ public sealed class PluginRegistry
         }
         _loaded.Remove(id);
         BumpVersion();
-        await loaded.Plugin.ShutdownAsync();
-        loaded.Context.Unload();
+        // 等待期间不能留着指向插件实例和加载上下文的强引用：它们会被提升进本方法的异步状态机，
+        // 回收判定就恒为「未回收」。进入等待前放掉，上下文用完即置空
+        var plugin = loaded.Plugin;
+        var context = loaded.Context;
         var weak = loaded.AlcWeakRef;
+        loaded = null;
+        await plugin.ShutdownAsync();
+        plugin = null;
+        context.Unload();
+        context = null;
         for (var i = 0; i < 10 && weak.IsAlive; i++)
         {
             GC.Collect();

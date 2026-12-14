@@ -36,18 +36,19 @@ public partial class BubbleWindow
             var bubbleBottom = (int)Math.Round((cyd + 70) * scale);
             var hRgn = CreateEllipticRgn(bubbleLeft, bubbleTop, bubbleRight, bubbleBottom);
 
-            // 提示卡区域：居中 228 宽，从 y=110 开始（气泡缩小后上贴；有伙伴头像时下移），高度取实际渲染高度
-            var toastHeight = _toastPanel.Bounds.Height;
-            if (toastHeight > 0)
+            // 气泡下方内容栈（过程滚动卡 + 提示卡）：居中 228 宽，从容器顶部偏移开始
+            // （气泡缩小后上贴；有伙伴头像时下移），高度取实际渲染高度
+            var bottomHeight = _bottomStack.Bounds.Height;
+            if (bottomHeight > 0)
             {
-                const double toastWidth = 228;
-                var toastTopDip = _toastPanel.Margin.Top;
-                const double toastLeftDip = (WindowWidth - toastWidth) / 2.0;
-                var toastLeft = (int)Math.Round(toastLeftDip * scale);
-                var toastTop = (int)Math.Round(toastTopDip * scale);
-                var toastRight = (int)Math.Round((toastLeftDip + toastWidth) * scale);
-                var toastBottom = (int)Math.Round((toastTopDip + toastHeight) * scale);
-                var hRect = CreateRectRgn(toastLeft, toastTop, toastRight, toastBottom);
+                const double bottomWidth = 228;
+                var bottomTopDip = _bottomStack.Margin.Top;
+                const double bottomLeftDip = (WindowWidth - bottomWidth) / 2.0;
+                var bottomLeft = (int)Math.Round(bottomLeftDip * scale);
+                var bottomTop = (int)Math.Round(bottomTopDip * scale);
+                var bottomRight = (int)Math.Round((bottomLeftDip + bottomWidth) * scale);
+                var bottomBottom = (int)Math.Round((bottomTopDip + bottomHeight) * scale);
+                var hRect = CreateRectRgn(bottomLeft, bottomTop, bottomRight, bottomBottom);
                 CombineRgn(hRgn, hRgn, hRect, RGN_OR);
                 DeleteObject(hRect);
             }

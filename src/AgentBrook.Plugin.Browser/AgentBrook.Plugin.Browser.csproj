@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- B1 骨架：契约实现与最小设置；引擎与会话在 B2 起接入（doc/Browser 02）。不入发布，靠 B3 的发布脚本打包 -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 引擎驱动随插件包分发（B0.9 实测：驱动 95–141MB，浏览器制品由 B3 安装） -->
+    <PackageReference Include="Microsoft.Playwright" Version="1.66.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 契约（宿主加载，回退共享；不随包分发，doc/19 红线 3） -->
+    <ProjectReference Include="..\AgentBrook.Plugin.Abstractions\AgentBrook.Plugin.Abstractions.csproj"
+                      PrivateAssets="all" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+</Project>

@@ -119,8 +119,13 @@
         <Canvas x:Name="PeerLayer" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
         <Canvas x:Name="PluginIconLayer" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
 
-        <!-- 提示卡堆（问候语 / 审批快捷操作 / 提问提醒），气泡下方 -->
-        <StackPanel x:Name="ToastPanel" Width="228" Spacing="8"
-                    HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,110,0,0"/>
+        <!-- 气泡下方内容栈：过程说明滚动卡（运行时由 InitFeed 插在首位）+ 提示卡堆
+             （问候语 / 审批快捷操作 / 提问提醒）。宽度与顶部偏移由本容器统一决定，
+             伙伴头像出现时的下移量调整本容器的 Margin。
+             顶部 128：让开气泡外围的轨道图标（圆心 72 + 轨道半径 42×0.9 + 最大芯片 24/2 ≈ 122）。 -->
+        <StackPanel x:Name="BottomStack" Width="228" Spacing="8"
+                    HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,128,0,8">
+            <StackPanel x:Name="ToastPanel" Spacing="8"/>
+        </StackPanel>
     </Panel>
 </Window>

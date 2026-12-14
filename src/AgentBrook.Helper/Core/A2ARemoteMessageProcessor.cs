@@ -160,7 +160,7 @@ public sealed class A2ARemoteMessageProcessor
         var senderLabel = $"{PeerIconCodec.ForText(c.CurrentPeerIcon(senderNodeId))} {c.CurrentPeerName(senderNodeId)}";
         // 等同用户下发指令：使用主 Agent 的完整工具面与当前激活模型——能力与主对话完全一致。
         var (model, client) = _assistant.Agent!.ResolveActiveClient();
-        var tools = _assistant.Agent!.ToolSet;
+        var tools = Core.Browser.BrowserToolsAdapter.FilterForExternalAgent(_assistant.Agent!.ToolSet);
 
         var options = new ChatOptions
         {

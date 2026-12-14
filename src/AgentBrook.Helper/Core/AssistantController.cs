@@ -21,7 +21,7 @@ namespace AgentBrook.Helper.Core;
 /// <summary>更新偏好（update-prefs.json）。</summary>
 internal sealed record UpdatePrefs(bool DailyCheck = true, bool AutoDownload = true);
 
-public sealed class AssistantController : IBrookInteraction
+public sealed partial class AssistantController : IBrookInteraction
 {
     private MainWindow? _conversation;
     private IClassicDesktopStyleApplicationLifetime? _lifetime;
@@ -380,6 +380,7 @@ public sealed class AssistantController : IBrookInteraction
 
             // A2A 协作工具（晚绑定 App.A2A：组合根先创建 Controller 再创建 A2A 宿主）
             var a2aTools = new A2AAgentTools(() => App.A2A?.Controller);
+            AttachBrowserHost();
 
             Agent = await BrookAgent.CreateAsync(config, appRoot, interaction: this,
                 log: line =>
@@ -392,8 +393,8 @@ public sealed class AssistantController : IBrookInteraction
                         EventRaised?.Invoke(new BrookEvent.ToolStarted("log:" + line, null));
                     }
                 },
-                additionalTools: a2aTools.BuildTools(),
-                additionalInstructions: A2AAgentTools.Instructions);
+                additionalTools: a2aTools.BuildTools().Concat(BrowserTools()),
+                additionalInstructions: A2AAgentTools.Instructions + BrowserInstructions);
 
             Agent.SessionTitleChanged += _ => SessionsChanged?.Invoke();   // 自动命名等标题变化 → UI 刷新
             Agent.WorkerActivity += OnWorkerActivity;   // 子代理过程事件 → 主事件通道（执行面板/轨道按署名渲染）

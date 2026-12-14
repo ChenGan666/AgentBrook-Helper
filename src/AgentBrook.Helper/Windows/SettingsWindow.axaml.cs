@@ -2104,12 +2104,13 @@ public partial class SettingsWindow : WindowBase
                 return;
             }
             using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
-            var info = doc.RootElement.GetProperty("balance_infos")[0];
-            var total = info.GetProperty("total_balance").GetString() ?? "0";
-            var currency = info.TryGetProperty("currency", out var cur) ? cur.GetString() ?? "" : "";
-            var shown = currency.Equals("CNY", StringComparison.OrdinalIgnoreCase) ? "¥" + total
-                : string.IsNullOrEmpty(currency) ? total : currency + " " + total;
-            balanceText.Text = I18n.T("ui.models.balance", shown);
+            // AgentBrook 中转返回点积分余额（credits）；DeepSeek/旧接口返回币种金额——两种结构统一在格式化类里处理
+            if (!RelayBalanceFormatter.TryFormat(doc.RootElement.GetProperty("balance_infos")[0], out var balanceShown))
+            {
+                balanceText.Text = I18n.T("ui.models.balance.fail");
+                return;
+            }
+            balanceText.Text = balanceShown;
         }
         catch
         {

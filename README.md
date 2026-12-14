@@ -73,7 +73,7 @@ Set against the AI chat tools you're used to:
 
 ### An ambient bubble
 
-A draggable, always-on-top bubble that does not steal focus. It breathes when idle, spins while thinking, and turns amber when it needs you — opening the chat window by itself. Closing the window hides it; the bubble stays. While Helper is still loading its resources at startup, a circular progress arc sweeps the bubble's edge (hover shows "initializing") and disappears once startup finishes; during that window double-click, right-click, file drop and hold-to-talk are paused, while dragging stays available. During a turn, the orbiting icons show only the tools actually invoked in that turn. Paste screenshots straight into the input with Ctrl/⌘+V. Drag it against the left, right, or top screen edge and it docks half-hidden (macOS); hover and it slides fully out. Near the bottom edge it pops back fully into view.
+A draggable, always-on-top bubble that does not steal focus. It breathes when idle, spins while thinking, and turns amber when it needs you — opening the chat window by itself. Closing the window hides it; the bubble stays. When the main window is not in front, the bubble also shows a compact rolling feed of the agent's own running commentary ("let me open CSDN first…"), so you can tell what it is doing without switching windows — tool commands, tool output and the final answer never appear there. While Helper is still loading its resources at startup, a circular progress arc sweeps the bubble's edge (hover shows "initializing") and disappears once startup finishes; during that window double-click, right-click, file drop and hold-to-talk are paused, while dragging stays available. During a turn, the orbiting icons show only the tools actually invoked in that turn. Paste screenshots straight into the input with Ctrl/⌘+V. Drag it against the left, right, or top screen edge and it docks half-hidden (macOS); hover and it slides fully out. Near the bottom edge it pops back fully into view.
 
 | At work | Idle |
 |:---:|:---:|
@@ -124,6 +124,10 @@ To survey everything a session has produced, click the artifacts icon in the mai
 ### Vision check: the agent looks at images itself
 
 Screenshots, renders, long charts — no more guessing. `vision_check` hands one image (png / jpg / webp / gif and similar, up to 20 MB) to your current chat model (or a vision-capable model named by `Agent:VisionModel` in appsettings) and asks a question: "is this the admin UI or the phone app?", "does the render match what we expected?" The image goes only to the vision model (i.e. to your configured model provider) and never enters the conversation context — just the text answer comes back. The nudge lands where the action happens: reading an image file tells the agent to use `vision_check` instead, and writing into `deliverables/` reminds it to register the artifact. If the current model explicitly declares no image input, `vision_check` sends nothing and says so, suggesting a model switch.
+
+### Browser automation: the agent works a real browser
+
+On a local conversation the agent can open pages and actually operate them: open or reuse a session, navigate, read the accessibility snapshot and page text, click and fill fields (by element ref, unique CSS selector or viewport coordinates), scroll, wait for conditions, and start a manual login flow — 13 tools in all. Every step is visible: a browser button in the top bar opens a mirror panel with the live page plus the agent's step list (navigate / click / waiting…). You can take over at any moment — unsent input on the page survives, and the agent's actions stay blocked until you hand control back. Anything that could change business state (submitting a form, placing an order) asks you once before it runs, and runs exactly once. Logging in is always manual: the agent starts the flow and you type the credentials in the panel; they never enter the conversation. Browsers are local-only — tasks arriving over IM, A2A groups or from other nodes are refused at the tool boundary. The Playwright driver ships inside the plugin; the Chromium engine is downloaded on demand (Settings → Capabilities & Extensions → Plugin Management → Browser Automation → Install engine) and kept apart from browsing data, so removing the plugin keeps your profile.
 
 ### Privacy masking: sensitive data never leaves your machine (optional plugin)
 
@@ -373,6 +377,7 @@ Around 67 tools ship with the core, grouped by surface:
 | **Media** | `media_generate` — image/video/audio generation through the selected media model (async task submit + polling; cross-model calls need approval) |
 | **Artifacts** | `register_artifact` — register a deliverable (path + a specific purpose; generic descriptions are rejected) for the artifacts card shown under the final reply |
 | **Vision** | `vision_check` — hand one image to the current chat model (or `Agent:VisionModel`) and get an answer to a question about it |
+| **Browser** (plugin) | `browser_open` `browser_status` `browser_close` `browser_navigate` `browser_back` `browser_snapshot` `browser_click` `browser_fill` `browser_submit` `browser_extract` `browser_scroll` `browser_wait` `browser_login` — local conversations only; `browser_submit` asks for your confirmation once before it runs |
 | **Interaction** | `ask_user` — suspends the turn for a real answer |
 | **A2A** | `a2a_status` `a2a_list_peers` `a2a_pair` `a2a_send_message` `a2a_send_all` `a2a_send_file` `a2a_create_group` `a2a_group_send` `a2a_group_rename` `a2a_list_groups` `a2a_report_daily_sales` — LAN discovery, pairing, messaging, files, groups and business scenarios |
 
@@ -417,6 +422,7 @@ AgentBrook-Helper/
     ├── AgentBrook.Agent.IM/         ← MAF session codec + versioned session store adapter
     ├── AgentBrook.Plugin.Hosting/   ← plugin host: ALC isolation, credentials, network allow-list, blob/webhook
     ├── AgentBrook.Plugin.Hosting.Abstractions/ ← host extension contracts
+    ├── AgentBrook.Plugin.Browser/   ← browser automation plugin (Playwright driver in the package; Chromium engine installed on demand)
     ├── AgentBrook.Plugin.Im.Telegram/ ← Telegram channel plugin (long polling, attachments, files)
     ├── AgentBrook.Plugin.Im.Bridge/ ← bridge channel plugin (same-machine third-party bridge)
     ├── AgentBrook.Plugin.Im.Weixin/ ← WeChat channel plugin (iLink/ClawBot: long polling, QR login, media both ways)

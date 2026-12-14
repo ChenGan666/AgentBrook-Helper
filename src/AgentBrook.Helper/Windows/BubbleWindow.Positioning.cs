@@ -86,7 +86,7 @@ public partial class BubbleWindow
     private bool _compactMode;   // macOS 专用：当前是否处于气泡大小的紧凑窗口
 
     /// <summary>
-    /// macOS 透明窗口没有 SetWindowRgn，Idle 且没有轨道/提示卡时把窗口缩小到气泡区域，
+    /// macOS 透明窗口没有 SetWindowRgn，Idle 且没有轨道/过程卡/提示卡时把窗口缩小到气泡区域，
     /// 避免 240×120 的矩形透明区拦截桌面点击并造成视觉占用。
     /// 位置补偿保证切换前后气泡在屏幕上的位置不变。
     /// </summary>
@@ -94,7 +94,8 @@ public partial class BubbleWindow
     {
         if (!OperatingSystem.IsMacOS()) return;
         StopDockSlide();   // 紧凑/展开切换的位置补偿与滑动动画互斥，先停
-        var needCompact = _toastPanel.Children.Count == 0 && _orbit.Count == 0 && !(_peerBubbles?.NeedsFullWindow ?? false);
+        var needCompact = _toastPanel.Children.Count == 0 && !(_feed?.IsActive ?? false)
+                          && _orbit.Count == 0 && !(_peerBubbles?.NeedsFullWindow ?? false);
         if (needCompact == _compactMode || !IsVisible) return;
 
         // 非紧凑/紧凑模式位置补偿：圆心不动，偏移差 (CompactShiftDx, CompactShiftDy)
