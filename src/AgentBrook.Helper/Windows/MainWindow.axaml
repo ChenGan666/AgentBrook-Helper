@@ -252,7 +252,10 @@
                     </Button>
                     <!-- 浏览器镜像面板（插件已安装时显示；见 MainWindow.Browser.cs） -->
                     <Button x:Name="BrowserBtn" Classes="iconBtn" ToolTip.Tip="浏览器" IsVisible="False">
-                        <TextBlock Text="🌐" FontSize="14"/>
+                        <!-- 线稿图标比其它 PathIcon 的笔画细：描边 +0.6 补齐视觉重量（颜色与 PathIcon 继承的前景色一致） -->
+                        <Path Data="{StaticResource Icon.Browser}" Width="16" Height="16" Stretch="Uniform"
+                              Fill="{DynamicResource AbBrush.TextWhite}" Stroke="{DynamicResource AbBrush.TextWhite}"
+                              StrokeThickness="0.6" StrokeJoin="Round"/>
                     </Button>
                     <!-- 任务产物面板切换（常规按钮组最右；激活态点亮由 MainWindow.Artifacts.cs 维护 Classes=active） -->
                     <Button x:Name="ArtifactsBtn" Classes="iconBtn" ToolTip.Tip="任务产物">

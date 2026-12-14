@@ -9,6 +9,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- 插件图标（工程根 icon.png 约定，64×64）：插件列表与轨道芯片优先用它，缺失时回退 Icon emoji -->
+    <None Include="icon.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- 引擎驱动随插件包分发（B0.9 实测：驱动 95–141MB，浏览器制品由 B3 安装） -->
     <PackageReference Include="Microsoft.Playwright" Version="1.66.0" />
   </ItemGroup>
