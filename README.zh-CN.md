@@ -127,7 +127,7 @@ AgentBrook Helper 住在你屏幕角落的一个小气泡里。你用平时说�
 
 ### 浏览器自动化：让助手真的去操作浏览器
 
-在本机对话里，助手可以直接打开网页并动手操作：打开或复用会话、导航、读取无障碍快照与正文、点击与填写（元素引用、唯一 CSS 选择器或视口坐标）、滚动、按条件等待，还能发起人工登录流程——共 13 个工具。每一步都看得见：顶栏的浏览器按钮打开镜像面板，实时显示页面画面与助手当前步骤（导航 / 点击 / 等待中…）。你随时可以接管——页面里没提交的内容不会丢，交还之前助手的后续动作被挡住。可能改变业务状态的操作（提交表单、确认下单）执行前会先问你一次，并且只执行一次。登录始终走人工：助手发起流程，你在面板里输入账号密码，凭据不进对话上下文。浏览器只在本机对话可用：IM、A2A 群聊与其它节点发来的任务在工具边界就被拒绝。Playwright 随插件包分发，Chromium 引擎按需下载（设置 → 能力与扩展 → 插件管理 → 浏览器自动化 → 安装引擎），引擎与浏览数据分开存放——卸载插件保留浏览记录。
+在本机对话里，助手可以直接打开网页并动手操作：打开或复用会话、导航、读取无障碍快照与正文、点击、拖动与填写（元素引用、唯一 CSS 选择器或视口坐标）、滚动、按条件等待，还能发起人工登录流程——共 14 个工具。每一步都看得见：顶栏的浏览器按钮打开镜像面板，实时显示页面画面与当前状态（运行中 / 人工接管中…）。你随时可以接管——页面里没提交的内容不会丢，交还之前助手的后续动作被挡住。可能改变业务状态的操作（提交表单、确认下单）执行前会先问你一次，并且只执行一次。登录始终走人工：助手发起流程，你在面板里输入账号密码，凭据不进对话上下文。浏览器只在本机对话可用：IM、A2A 群聊与其它节点发来的任务在工具边界就被拒绝。Playwright 随插件包分发，Chromium 引擎按需下载（设置 → 能力与扩展 → 插件管理 → 浏览器自动化 → 安装引擎），引擎与浏览数据分开存放——卸载插件保留浏览记录。
 
 ### 隐私脱敏：敏感信息不出门（插件，可选安装）
 
@@ -377,7 +377,7 @@ cd src/AgentBrook.Agent && dotnet run
 | **媒体** | `media_generate` —— 经所选多模态模型生成图片/视频/音频（异步任务提交+轮询；跨模型调用需授权） |
 | **产物** | `register_artifact` —— 登记交付文件（路径 + 具体用途，泛称不会被登记），在最终回复底部的产物卡片中展示 |
 | **视觉** | `vision_check` —— 把一张图片交给当前对话模型（或 `Agent:VisionModel`）查看并回答问题 |
-| **浏览器**（插件） | `browser_open` `browser_status` `browser_close` `browser_navigate` `browser_back` `browser_snapshot` `browser_click` `browser_fill` `browser_submit` `browser_extract` `browser_scroll` `browser_wait` `browser_login` —— 仅本机对话可用；`browser_submit` 执行前向你确认一次 |
+| **浏览器**（插件） | `browser_open` `browser_status` `browser_close` `browser_navigate` `browser_back` `browser_snapshot` `browser_click` `browser_fill` `browser_drag` `browser_submit` `browser_extract` `browser_scroll` `browser_wait` `browser_login` —— 仅本机对话可用；`browser_submit` 执行前向你确认一次；`browser_drag` 支持滑块、排序、画布与网页拖放 |
 | **交互** | `ask_user` —— 挂起当前回合，等一个真实回答 |
 | **A2A 协作** | `a2a_status` `a2a_list_peers` `a2a_pair` `a2a_send_message` `a2a_send_all` `a2a_send_file` `a2a_create_group` `a2a_group_send` `a2a_group_rename` `a2a_list_groups` `a2a_report_daily_sales` —— 局域网发现、配对、消息、文件、群组与行业协作场景 |
 

@@ -12,7 +12,7 @@ namespace AgentBrook.Plugin.Browser;
 /// ShutdownAsync 幂等释放会话与驱动，无遗留子进程（B0.9 实测）。
 /// </summary>
 [PluginEntry("browser-automation")]
-public sealed class BrowserPlugin : IHelperPlugin, ISettingsContributor, IBrowserAutomationCapability
+public sealed class BrowserPlugin : IHelperPlugin, ISettingsContributor, IBrowserAutomationCapability, IBrowserDragCapability
 {
     internal const string KeyEnabled = "browser.enabled";
     internal const string KeyIdleMinutes = "browser.idle_minutes";
@@ -301,6 +301,9 @@ public sealed class BrowserPlugin : IHelperPlugin, ISettingsContributor, IBrowse
 
     public Task<BrowserOpResult> ScrollAsync(BrowserInvocationContext context, BrowserScrollRequest request,
         CancellationToken cancellationToken = default) => Use(runtime => runtime.ScrollAsync(context, request, cancellationToken));
+
+    public Task<BrowserOpResult> DragAsync(BrowserInvocationContext context, BrowserDragRequest request,
+        CancellationToken cancellationToken = default) => Use(runtime => runtime.DragAsync(context, request, cancellationToken));
 
     public Task<BrowserOpResult> WaitAsync(BrowserInvocationContext context, BrowserWaitRequest request,
         CancellationToken cancellationToken = default) => Use(runtime => runtime.WaitAsync(context, request, cancellationToken));

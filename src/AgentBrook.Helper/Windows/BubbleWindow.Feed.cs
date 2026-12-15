@@ -84,11 +84,17 @@ public partial class BubbleWindow
                 }
                 if (tool.Name.StartsWith("log:", StringComparison.Ordinal))
                 {
+                    var line = tool.Name["log:".Length..];
+                    // 完全访问的自动批准留痕等审计日志只进主窗口执行卡，不上气泡
+                    if (AssistantController.IsBubbleHiddenLog(line))
+                    {
+                        return;
+                    }
                     // 启动期诊断日志（MCP 连接失败等）仍只进主窗口；处理中的日志才滚进气泡
                     // （按 Busy 判定而非可见性：主窗口激活期间也照常跟踪，失活后可补显示）
                     if (_controller.Busy || _feed.HasTrackedContent)
                     {
-                        _feed.AppendLog(tool.Name["log:".Length..]);
+                        _feed.AppendLog(line);
                         UpdateBottomArea();
                     }
                     return;

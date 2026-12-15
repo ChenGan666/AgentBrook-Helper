@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -23,8 +22,6 @@ public sealed class BrowserPanelWindow : Window
 
     private readonly Image _image = new() { Stretch = Avalonia.Media.Stretch.Uniform };
     private readonly TextBlock _status = new() { FontSize = 12, Margin = new Thickness(8, 4) };
-    private readonly ListBox _steps = new() { Height = 90, Margin = new Thickness(8, 0, 8, 6) };
-    private readonly ObservableCollection<string> _stepLines = [];
     private readonly DispatcherTimer _timer;
     private readonly Dictionary<string, Button> _buttons = [];
 
@@ -34,6 +31,12 @@ public sealed class BrowserPanelWindow : Window
     private long _lastSequence = -1;
     private bool _pressed;
     private bool _wasNative;
+    private readonly BrowserInputOutbox _outbox = new();
+    private long _inputSequence;
+    private bool _flushing;
+    private Point _lastPoint;
+    private string? _inputProblem;
+    private DateTimeOffset _inputProblemAt;
 
     public BrowserPanelWindow(AssistantController controller)
     {
@@ -50,6 +53,7 @@ public sealed class BrowserPanelWindow : Window
         _image.PointerPressed += OnPointerPressed;
         _image.PointerMoved += OnPointerMoved;
         _image.PointerReleased += OnPointerReleased;
+        _image.PointerCaptureLost += (_, _) => ReleasePointer();
         _image.PointerWheelChanged += OnWheel;
         KeyDown += OnKeyDown;
         KeyUp += OnKeyUp;
@@ -84,15 +88,12 @@ public sealed class BrowserPanelWindow : Window
         AddButton(bar, "zoom", L("放大", "Zoom", "Perbesar"), ToggleZoom);
         AddButton(bar, "close", L("关闭浏览器", "Close browser", "Tutup peramban"), () => Call(c => c.StopAsync(Context())));
 
-        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto,Auto") };
+        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
         grid.Children.Add(bar);
         Grid.SetRow(_image, 1);
         grid.Children.Add(_image);
         Grid.SetRow(_status, 2);
         grid.Children.Add(_status);
-        _steps.ItemsSource = _stepLines;
-        Grid.SetRow(_steps, 3);
-        grid.Children.Add(_steps);
         return grid;
     }
 
@@ -163,6 +164,12 @@ public sealed class BrowserPanelWindow : Window
             return;
         }
         _wasNative = false;
+        if (session.ControlOwner != BrowserControlOwner.Panel)
+        {
+            // 交还/暂停后不再有面板输入：放掉按住状态并丢弃未发出的输入，避免下次接管还带着旧事件
+            _pressed = false;
+            _outbox.Clear();
+        }
         var frame = capability.LatestFrame;
         if (frame is not null && frame.Sequence != _lastSequence)
         {
@@ -171,7 +178,10 @@ public sealed class BrowserPanelWindow : Window
             catch { /* 单帧解码失败：保留上一帧 */ }
         }
         _status.Text = $"{session.SessionState.ToString().ToLowerInvariant()} · {session.ControlOwner.ToString().ToLowerInvariant()}"
-                       + (frame is null ? "" : $" · #{frame.Sequence}");
+                       + (frame is null ? "" : $" · #{frame.Sequence}")
+                       + (DateTimeOffset.UtcNow - _inputProblemAt < TimeSpan.FromSeconds(4)
+                           ? $" · {L("输入失败", "Input failed", "Input gagal")} {_inputProblem}"
+                           : "");
     }
 
     private void SetImage(Bitmap? bitmap, BrowserFrame? frame)
@@ -204,13 +214,15 @@ public sealed class BrowserPanelWindow : Window
         if (capability is null || session is null || frame is null
             || session.ControlOwner != BrowserControlOwner.Panel) return false;
         var local = position;   // Image 局部坐标即控件 DIP
+        _lastPoint = local;
         if (!BrowserViewportMapper.TryMap(_image.Bounds.Width, _image.Bounds.Height, frame.JpegWidth, frame.JpegHeight,
                 frame.ViewportWidth, frame.ViewportHeight, local.X, local.Y, out var cssX, out var cssY)) return false;
-        _ = capability.InputAsync(Context(), new BrowserInputEvent
+        Enqueue(new BrowserInputEvent
         {
             Generation = frame.Generation,
             PageId = frame.PageId,
             DocumentVersion = frame.DocumentVersion,
+            Sequence = ++_inputSequence,
             Kind = kind,
             X = cssX,
             Y = cssY,
@@ -219,6 +231,58 @@ public sealed class BrowserPanelWindow : Window
             Text = text,
         });
         return true;
+    }
+
+    /// <summary>
+    /// 面板输入按序串行下发：按下/移动/抬起（拖动）必须保持顺序，
+    /// 之前每个事件各自 await 会被交错，快速点击可能变成「先抬起再按下」或位移。
+    /// 连续指针移动只保留最新一条，避免队列越积越长。
+    /// </summary>
+    private void Enqueue(BrowserInputEvent input)
+    {
+        _outbox.Add(input);
+        _ = FlushAsync();
+    }
+
+    private async Task FlushAsync()
+    {
+        if (_flushing) return;
+        _flushing = true;
+        try
+        {
+            while (_outbox.TryTake(out var input))
+            {
+                var capability = _capabilityProvider();
+                if (capability is null) { _outbox.Clear(); return; }
+                try
+                {
+                    var result = await capability.InputAsync(Context(), input);
+                    if (!result.Ok)
+                    {
+                        _inputProblem = result.Code ?? "failed";
+                        _inputProblemAt = DateTimeOffset.UtcNow;
+                    }
+                }
+                catch (Exception exception)
+                {
+                    _inputProblem = exception.GetType().Name;   // 插件被卸载/替换途中：别让异常漏出 UI 线程
+                    _inputProblemAt = DateTimeOffset.UtcNow;
+                }
+            }
+        }
+        finally
+        {
+            _flushing = false;
+        }
+    }
+
+    /// <summary>指针捕获丢失（拖出画面/窗口失活）：补一条抬起，别把页面里的鼠标留在按下状态。</summary>
+    private void ReleasePointer()
+    {
+        if (!_pressed) return;
+        _pressed = false;
+        if (_displayed is null) return;
+        TryInput(BrowserInputKind.PointerUp, _lastPoint);
     }
 
     private void OnPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -263,28 +327,17 @@ public sealed class BrowserPanelWindow : Window
     {
         Unbind();
         _bound = _capabilityProvider();
-        if (_bound is not null)
-        {
-            _bound.StateChanged += OnStateChanged;
-            _bound.StepReported += OnStepReported;
-        }
+        if (_bound is not null) _bound.StateChanged += OnStateChanged;
     }
 
     private void Unbind()
     {
         if (_bound is null) return;
         _bound.StateChanged -= OnStateChanged;
-        _bound.StepReported -= OnStepReported;
         _bound = null;
     }
 
     private void OnStateChanged() => Dispatcher.UIThread.Post(() => { /* 下一拍 Tick 读状态 */ });
-
-    private void OnStepReported(BrowserStep step) => Dispatcher.UIThread.Post(() =>
-    {
-        _stepLines.Insert(0, $"{step.Description} · {step.Status.ToString().ToLowerInvariant()}");
-        while (_stepLines.Count > 30) _stepLines.RemoveAt(_stepLines.Count - 1);
-    });
 
     private static string L(string zh, string en, string id) => I18n.Lang switch
     {

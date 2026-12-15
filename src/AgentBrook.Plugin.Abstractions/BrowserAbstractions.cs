@@ -103,6 +103,7 @@ public enum BrowserOperationKind
     Wait = 17,
     Login = 18,
     Input = 19,
+    Drag = 20,
 }
 
 /// <summary>面板输入事件种类（坐标一律为页面 CSS px）。</summary>
@@ -163,6 +164,8 @@ public static class BrowserErrorCodes
     public const string OperationCancelled = "OPERATION_CANCELLED";
     public const string BrowserDisconnected = "BROWSER_DISCONNECTED";
     public const string ResultUnknown = "RESULT_UNKNOWN";
+    /// <summary>当前插件版本没有该能力（如未实现可选扩展接口）。</summary>
+    public const string OperationUnsupported = "OPERATION_UNSUPPORTED";
 }
 
 /// <summary>宿主构造的可信调用上下文；渠道与对话归属不能由模型指定。</summary>
@@ -392,6 +395,9 @@ public sealed class BrowserOpResult
     public string? Title { get; init; }
 
     public string? Url { get; init; }
+
+    /// <summary>可公开的执行说明（如点击落点与兜底方式），供模型判断是否真的生效；不含私密输入。</summary>
+    public string? Detail { get; init; }
 }
 
 /// <summary>提取结果：只含允许的正文或字段，长度受调用方与宿主双重上限约束。</summary>
@@ -492,6 +498,19 @@ public sealed class BrowserScrollRequest
     public BrowserTargetRequest? Target { get; init; }
 }
 
+/// <summary>拖动请求：从 Source 按下、移动 Steps 步到 Target 后抬起（真鼠标事件）。</summary>
+public sealed class BrowserDragRequest
+{
+    public required BrowserTargetRequest Source { get; init; }
+
+    public required BrowserTargetRequest Target { get; init; }
+
+    /// <summary>中间移动步数（1–50）；步进间隔约 15ms，够触发拖动阈值与拖拽事件。</summary>
+    public int Steps { get; init; } = 12;
+
+    public BrowserMouseButton Button { get; init; } = BrowserMouseButton.Left;
+}
+
 /// <summary>等待请求。有限超时，控制命令可中断。</summary>
 public sealed class BrowserWaitRequest
 {
@@ -573,4 +592,15 @@ public interface IBrowserAutomationCapability : IPluginCapability
 
     /// <summary>消费待确认动作（仅宿主确认通道使用，不注册为模型工具）。</summary>
     Task<BrowserOpResult> ResolvePendingActionAsync(BrowserInvocationContext context, string actionId, bool approve, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// 拖动能力（可选扩展接口）：2026-12-14 追加。按 03 §1 「冻结后扩展走可选能力接口」，
+/// 不往 IBrowserAutomationCapability 加成员——旧插件包不实现它会 MissingMethodException。
+/// 宿主用 `capability as IBrowserDragCapability` 判定，缺失时返回 OPERATION_UNSUPPORTED。
+/// </summary>
+public interface IBrowserDragCapability : IPluginCapability
+{
+    /// <summary>拖动（按住源点、分步移动、在目标点抬起）；坐标一律为页面视口 CSS px。</summary>
+    Task<BrowserOpResult> DragAsync(BrowserInvocationContext context, BrowserDragRequest request, CancellationToken cancellationToken = default);
 }

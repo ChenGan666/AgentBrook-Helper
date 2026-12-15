@@ -13,6 +13,7 @@ internal sealed partial class BrowserRuntime
     private long _frameSequence;
     private BrowserFrame? _latestFrame;
     private int _frameGeneration;
+    private long _lastInputSequence;
 
     public BrowserFrame? LatestFrame => _latestFrame;
 
@@ -141,6 +142,8 @@ internal sealed partial class BrowserRuntime
             else
             {
                 _snapshot = null;                       // 面板接管：交还后要重新核实页面
+                _lastInputSequence = 0;                 // 新一次接管：宿主的输入序号从头算
+                await RefreshFrameAsync(_page, _session, cancellationToken);   // 见方法说明：静态页必须补一帧
             }
             RaiseStateChanged();
             _host.Log($"[browser] 进入{(mode == BrowserTakeOverMode.Native ? "原生" : "面板")}接管");
@@ -149,6 +152,29 @@ internal sealed partial class BrowserRuntime
         finally
         {
             _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// 面板接管时补一帧当前画面。screencast 只在画面变化时出帧，静态页在「交还→再接管」之间不会有新帧；
+    /// 若面板继续用旧帧，它的输入事件带的是旧 DocumentVersion，会被输入校验全部拒绝
+    /// （2026-12-14 用户实测：再接管后点击/滚动全部失效）。
+    /// </summary>
+    private async Task RefreshFrameAsync(IPage? page, BrowserSession session, CancellationToken token = default)
+    {
+        if (page is null || page.IsClosed) return;
+        try
+        {
+            var bytes = await page.ScreenshotAsync(new PageScreenshotOptions
+            {
+                Type = ScreenshotType.Jpeg,
+                Quality = 55,
+            }).WaitAsync(token);
+            PublishFrame(page, bytes);
+        }
+        catch (Exception exception)
+        {
+            _host.Log($"[browser] 接管补帧失败：{exception.Message}");
         }
     }
 
@@ -195,9 +221,13 @@ internal sealed partial class BrowserRuntime
             var session = _session!;
             if (session.ControlOwner != BrowserControlOwner.Panel)
                 return Error(BrowserErrorCodes.UserInControl, retryable: false);
-            if (session.Generation != input.Generation || session.ActivePageId != input.PageId
-                || session.DocumentVersion != input.DocumentVersion || _page is null)
+            if (session.Generation != input.Generation || session.ActivePageId != input.PageId || _page is null)
                 return Error(BrowserErrorCodes.PageChanged, retryable: true);
+            // DocumentVersion 只作提示、不再严格比较：交还/换页记账会递增版本，而静态页不出新帧，
+            // 严格相等会把面板里后续的点击/滚轮全部丢成 PAGE_CHANGED（2026-12-14 实测）。
+            // 代际与页仍是硬条件，足以排除「输入发给了别的页」。
+            if (input.Sequence > 0 && input.Sequence <= _lastInputSequence) return Succeeded();   // 过期事件按序丢弃
+            if (input.Sequence > 0) _lastInputSequence = input.Sequence;
             page = _page;
         }
         finally
@@ -225,6 +255,9 @@ internal sealed partial class BrowserRuntime
                     await page.Mouse.ClickAsync((float)input.X, (float)input.Y, new() { Button = ToButton(input.Button) });
                     break;
                 case BrowserInputKind.Wheel:
+                    // 滚轮落在指针所在元素上：先把指针移到面板指向的位置，
+                    // 否则会用上一次留下的鼠标位置（可能是固定头部/侧栏），滚动看起来没反应。
+                    await page.Mouse.MoveAsync((float)input.X, (float)input.Y);
                     await page.Mouse.WheelAsync(0, (float)input.DeltaY);
                     break;
                 case BrowserInputKind.KeyDown when input.Key is { Length: > 0 } down:

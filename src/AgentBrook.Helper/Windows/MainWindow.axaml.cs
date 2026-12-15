@@ -1942,8 +1942,14 @@ public partial class MainWindow : Window
                     if (_streamPending && _streamViewer is SelectableTextBlock view)
                     {
                         _streamPending = false;
-                        view.Text = _controller.FinalAnswer;
-                        ScrollToEnd();
+                        // TurnAnswer 在工具调用边界会清空（只保留最新一轮反馈）：清空瞬间不要抹掉气泡里的上一段叙述，
+                        // 等下一轮文本（或最终回答）到达再替换
+                        var latest = _controller.FinalAnswer;
+                        if (!string.IsNullOrEmpty(latest))
+                        {
+                            view.Text = latest;
+                            ScrollToEnd();
+                        }
                     }
                 };
             }

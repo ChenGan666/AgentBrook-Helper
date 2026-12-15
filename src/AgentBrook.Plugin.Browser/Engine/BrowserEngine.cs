@@ -150,7 +150,7 @@ internal sealed class BrowserEngine(string pluginDir, Action<string> log)
         {
             context.Close -= OnContextClosed;
             try { await context.CloseAsync().WaitAsync(TimeSpan.FromSeconds(5)); }
-            catch { /* 已断开的上下文关不干净不影响释放 */ }
+            catch (Exception exception) { log($"[browser] 关闭上下文异常（随后释放驱动）：{exception.Message}"); }
         }
         try { _playwright?.Dispose(); }
         catch (Exception exception) { log($"[browser] 驱动释放异常：{exception.Message}"); }

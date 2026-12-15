@@ -258,7 +258,7 @@ public sealed class BrookAgent : IAsyncDisposable
         IChatClient chatClient = chatClientFactory is null
             ? AgentFactory.CreateChatClient(activeProvider.BaseUrl, activeProvider.ApiKey, activeModel,
                 decorate: pluginDecorate)
-            : pluginDecorate(chatClientFactory(activeModel));
+            : pluginDecorate(new LeakedToolCallMarkupChatClient(chatClientFactory(activeModel)));
 
         // 合并用户级 MCP 配置（workspace/mcp-user.json）：mcp_add_server 工具写入新条目，
         // 设置页「MCP 管理」写入同名覆盖（启停）与 Removed=true 墓碑（卸载应用级条目）
@@ -991,7 +991,11 @@ public sealed class BrookAgent : IAsyncDisposable
                 {
                     // 落盘/回放前一次性还原（doc/15 §7.3 v1.0.9 修订）：转录不得存占位符——
                     // 加载侧同样还原，两侧一致保证指纹对账不失配
-                    list.Add(("assistant", PluginManager?.RestoreDisplayText(text) ?? text));
+                    var display = PluginManager?.RestoreDisplayText(text) ?? text;
+                    // 模型泄漏的工具调用标记（DSML）不入转写/回放：剥离后为空的行整行跳过
+                    display = Infrastructure.LeakedToolCallMarkup.StripForDisplay(display);
+                    if (display.Length == 0) continue;
+                    list.Add(("assistant", display));
                 }
             }
         }
@@ -1033,7 +1037,11 @@ public sealed class BrookAgent : IAsyncDisposable
                     using var doc = JsonDocument.Parse(t);
                     var role = doc.RootElement.TryGetProperty("role", out var r) ? r.GetString() ?? "" : "";
                     var text = doc.RootElement.TryGetProperty("text", out var tx) ? tx.GetString() ?? "" : "";
-                    if (role == "assistant") text = PluginManager?.RestoreDisplayText(text) ?? text;
+                    if (role == "assistant")
+                    {
+                        text = PluginManager?.RestoreDisplayText(text) ?? text;
+                        text = Infrastructure.LeakedToolCallMarkup.StripForDisplay(text);
+                    }
                     sigs.Add(TranscriptSig(role, text));
                     if (role == "assistant") assistants.Add(text);
                 }
@@ -1106,6 +1114,9 @@ public sealed class BrookAgent : IAsyncDisposable
                         if (role == "assistant")
                         {
                             text = PluginManager?.RestoreDisplayText(text) ?? text;
+                            var stripped = Infrastructure.LeakedToolCallMarkup.StripForDisplay(text);
+                            if (stripped.Length == 0) continue;   // 旧版本落盘的纯泄漏标记行：不再展示
+                            text = stripped;
                         }
                         Infrastructure.TaskArtifacts? artifacts = null;
                         if (doc.RootElement.TryGetProperty("artifacts", out var aj) && aj.ValueKind == JsonValueKind.Object)
@@ -1617,6 +1628,10 @@ public sealed class BrookAgent : IAsyncDisposable
                 {
                     if (content is FunctionCallContent call)
                     {
+                        // 工具调用 = 本轮叙述结束：MAF 在同一个流里自动执行工具并继续下一轮模型调用，
+                        // 中间的过渡叙述（"我先查一下…"）不算最终回答，也不该在主窗口累积显示——
+                        // 重置后 TurnAnswer 只保留最新一轮文本（与右侧气泡过程行一致）
+                        TurnAnswer = "";
                         callNames[call.CallId] = call.Name;
                         var argsJson = call.Arguments is { Count: > 0 } args
                             ? JsonSerializer.Serialize(args)
@@ -1761,6 +1776,7 @@ public sealed class BrookAgent : IAsyncDisposable
         if (!string.IsNullOrWhiteSpace(TurnAnswer))
         {
             TurnAnswer = PluginManager?.RestoreDisplayText(TurnAnswer) ?? TurnAnswer;
+            TurnAnswer = Infrastructure.LeakedToolCallMarkup.StripForDisplay(TurnAnswer);
             _transcriptPersistSuspended = 0;   // 已完整还原 → 恢复转录落盘（本次保存即写入还原后文本）
             // 阶段素材积累：回合最终回答也进当前阶段（关闭时浓缩摘要用）
             _stageAccum.Append($"[助手] {(TurnAnswer.Length > 300 ? TurnAnswer[..300] + "…" : TurnAnswer)}\n");

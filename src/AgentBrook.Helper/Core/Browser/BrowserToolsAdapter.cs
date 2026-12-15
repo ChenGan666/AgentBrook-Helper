@@ -6,7 +6,7 @@ using Microsoft.Extensions.AI;
 namespace AgentBrook.Helper.Core.Browser;
 
 /// <summary>
-/// B5：13 个浏览器模型工具 → 能力分发。所有工具先判调用来源（BrowserTurnOrigin），再查能力；
+/// B5：14 个浏览器模型工具 → 能力分发。所有工具先判调用来源（BrowserTurnOrigin），再查能力；
 /// 结果按白名单映射，不序列化插件 DTO；`browser_submit` 的确认走宿主 AskUserAsync，插件只消费一次。
 /// 浏览器工具只给主 Agent：群聊自动交流与 A2A 远程处理构造代理时用 IsBrowserTool 过滤掉。
 /// </summary>
@@ -122,6 +122,23 @@ public sealed class BrowserToolsAdapter(Func<IBrowserAutomationCapability?> capa
                     Target = selector is { Length: > 0 } ? new BrowserTargetRequest { Selector = selector } : null,
                 }, ct));
             });
+        yield return Tool("browser_drag",
+            "拖动：在起点按下、分步移动到终点后抬起（滑块、排序、画布、HTML5 拖放）。" +
+            "起点和终点各用 refId、唯一 CSS selector 或视口坐标 x,y 指定；steps 默认 12。",
+            async (string? fromRefId = null, string? fromSelector = null, double? fromX = null, double? fromY = null,
+                string? toRefId = null, string? toSelector = null, double? toX = null, double? toY = null,
+                int steps = 12, CancellationToken ct = default) =>
+            {
+                if (!TryContext(ct, out var ctx, out var capability, out var error)) return error!;
+                if (capability is not IBrowserDragCapability drag)
+                    return Fail(BrowserErrorCodes.OperationUnsupported, "当前浏览器插件版本不支持拖动，请升级插件", retryable: false);
+                return Map(await drag.DragAsync(ctx!, new BrowserDragRequest
+                {
+                    Source = Target(null, fromRefId, fromSelector, fromX, fromY),
+                    Target = Target(null, toRefId, toSelector, toX, toY),
+                    Steps = steps,
+                }, ct));
+            });
         yield return Tool("browser_wait", "等待条件：condition=exists|visible|hidden|text，selector 必需（text 也可），timeoutMs 有限。",
             async (string condition, string? selector, string? text, int? timeoutMs, CancellationToken ct) =>
             {
@@ -227,6 +244,7 @@ public sealed class BrowserToolsAdapter(Func<IBrowserAutomationCapability?> capa
             snapshotRequired = result.SnapshotRequired,
             nextAction = result.NextAction,
             durationMs = result.DurationMs,
+            detail = result.Detail,
             title = result.Title,
             url = result.Url,
             session = result.Session is null

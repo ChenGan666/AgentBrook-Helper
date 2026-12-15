@@ -24,8 +24,10 @@ public static class AgentFactory
         }
         var client = new OpenAIClient(new System.ClientModel.ApiKeyCredential(apiKey), options);
         var chat = client.GetChatClient(defaultModel).AsIChatClient();
+        // 模型把工具调用标记（DSML）当正文吐出来时滤掉并还原成真正的工具调用（流式/非流式都走这里）
+        IChatClient guarded = new LeakedToolCallMarkupChatClient(chat);
         // D13：工厂不内置隐私依赖——decorate 仅由 BrookAgent / ModelRouter 显式传入（Onboarding 等旁路直调默认 null）
-        return decorate is null ? chat : decorate(chat);
+        return decorate is null ? guarded : decorate(guarded);
     }
 
     /// <summary>
@@ -50,7 +52,8 @@ public static class AgentFactory
         var client = new OpenAIClient(new System.ClientModel.ApiKeyCredential(apiKey),
             new OpenAIClientOptions { Endpoint = endpoint });
         var chat = client.GetChatClient(config.LLM.DefaultModel).AsIChatClient();
-        return decorate is null ? chat : decorate(chat);
+        IChatClient guarded = new LeakedToolCallMarkupChatClient(chat);
+        return decorate is null ? guarded : decorate(guarded);
     }
 
     /// <summary>用给定的工具面与上下文提供者创建智能体。</summary>

@@ -964,13 +964,21 @@ public sealed partial class AssistantController : IBrookInteraction
         }
     }
 
+    /// <summary>完全访问自动批准留痕的前缀：只进主窗口执行卡，不滚进气泡过程卡。</summary>
+    internal const string AutoApprovedLogPrefix = "已自动批准（完全访问）：";
+
+    /// <summary>气泡过程卡不显示的过程日志（完全访问的自动批准留痕是审批审计、不是模型过程说明，
+    /// 工具一多会把气泡卡片刷满——2026-12-14 用户截图反馈）。</summary>
+    internal static bool IsBubbleHiddenLog(string line) =>
+        line.StartsWith(AutoApprovedLogPrefix, StringComparison.Ordinal);
+
     public Task<ApprovalDecision> GetApprovalAsync(string toolName, string? argumentsJson, CancellationToken cancellationToken = default)
     {
         Console.Error.WriteLine($"[approval] 审批请求：{toolName}（FullAccess={FullAccess}）");
-        // 完全访问模式：自动通过，仅在对话流中留痕
+        // 完全访问模式：自动通过，仅在对话流中留痕（主窗口执行卡可见；气泡过程卡过滤）
         if (FullAccess)
         {
-            EventRaised?.Invoke(new BrookEvent.ToolStarted("log:已自动批准（完全访问）：" + toolName, argumentsJson));
+            EventRaised?.Invoke(new BrookEvent.ToolStarted("log:" + AutoApprovedLogPrefix + toolName, argumentsJson));
             return Task.FromResult(ApprovalDecision.Approve());
         }
         // 外部回合（IM 同权）：审批经 IM 对话完成（手机回复），绝不弹本地卡片。
