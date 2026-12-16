@@ -1,6 +1,7 @@
 ﻿using AgentBrook.Helper.Support;
 using AgentBrook.Helper.Windows;
 using AgentBrook.Helper.Core;
+using AgentBrook.Helper.Core.Crash;
 using AgentBrook.Helper.Views;
 using Avalonia;
 using System;
@@ -31,7 +32,17 @@ internal static class Program
             return;
         }
 
-        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        // 崩溃捕获：单实例抢占成功后尽早安装（会话哨兵 + 日志旁路 + 未处理异常捕获 + 上次崩溃检测）
+        CrashRuntime.Initialize();
+        try
+        {
+            BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        }
+        catch (Exception ex)
+        {
+            CrashRuntime.CaptureManaged(ex, CrashReport.TypeStartup);
+            throw;
+        }
     }
 
     /// <summary>Markdown 渲染自检：统计控件树规模并输出到 /tmp/mdtest_result.txt。</summary>

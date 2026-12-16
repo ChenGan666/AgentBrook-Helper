@@ -14,7 +14,11 @@ public sealed class BrowserToolsAdapter(Func<IBrowserAutomationCapability?> capa
 {
     private const int MaxToolOutputChars = 12_000;
 
-    public static bool IsBrowserTool(AITool tool) => tool.Name.StartsWith("browser_", StringComparison.Ordinal);
+    public static bool IsBrowserTool(AITool tool) => IsBrowserToolName(tool.Name);
+
+    /// <summary>按工具名判断是否浏览器工具（类型未知时用，如气泡轨道事件里的工具名）。</summary>
+    public static bool IsBrowserToolName(string? name) =>
+        !string.IsNullOrEmpty(name) && name.StartsWith("browser_", StringComparison.Ordinal);
 
     /// <summary>外部代理的工具列表：保留既有工具，去掉浏览器工具（用户 2026-12-13 定）。</summary>
     public static List<AITool> FilterForExternalAgent(IEnumerable<AITool> tools) =>

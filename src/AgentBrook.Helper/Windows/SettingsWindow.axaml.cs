@@ -1,5 +1,6 @@
 ﻿using AgentBrook.Helper.Support;
 using AgentBrook.Helper.Core;
+using AgentBrook.Helper.Core.Crash;
 using AgentBrook.Helper.Views;
 using AgentBrook.Agent.Infrastructure;
 using AgentBrook.Agent.Plugins;
@@ -1251,6 +1252,7 @@ public partial class SettingsWindow : WindowBase
         if (updateHint is not null) updateHint.Text = I18n.T("ui.download.complete.the.app.will.close.to.upgrade");
         if (progressText is not null) progressText.Text = "100%";
         await Task.Delay(800);
+        CrashRuntime.MarkCleanExit();   // 升级退出不是崩溃：清掉会话哨兵
         Environment.Exit(0);
     }
 

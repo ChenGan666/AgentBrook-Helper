@@ -348,6 +348,9 @@ public sealed class PluginManager
     /// <summary>聚合已启用插件的聊天客户端装饰器；无 → null（BrookAgent 接 ModelRouter/主客户端）。</summary>
     public Func<IChatClient, IChatClient>? BuildChatClientPipeline() => _registry.BuildChatClientPipeline();
 
+    /// <summary>本回合经装饰链生效的已启用插件 id（仅装饰器型；能力型插件由实际工具/能力事件体现）。</summary>
+    public IReadOnlyList<string> EnabledDecoratorIds() => _registry.EnabledDecoratorIds();
+
     /// <summary>插件图标 emoji（index/contract 声明，无 icon.png 时轨道芯片回退显示）。</summary>
     public string GetPluginIcon(string id) =>
         _state.Snapshot().TryGetValue(id, out var e) ? e.Icon : "";

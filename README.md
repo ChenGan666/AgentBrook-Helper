@@ -73,11 +73,15 @@ Set against the AI chat tools you're used to:
 
 ### An ambient bubble
 
-A draggable, always-on-top bubble that does not steal focus. It breathes when idle, spins while thinking, and turns amber when it needs you — opening the chat window by itself. Closing the window hides it; the bubble stays. When the main window is not in front, the bubble also shows a compact rolling feed of the agent's own running commentary ("let me open CSDN first…"), so you can tell what it is doing without switching windows — tool commands, tool output and the final answer never appear there. While Helper is still loading its resources at startup, a circular progress arc sweeps the bubble's edge (hover shows "initializing") and disappears once startup finishes; during that window double-click, right-click, file drop and hold-to-talk are paused, while dragging stays available. During a turn, the orbiting icons show only the tools actually invoked in that turn. Paste screenshots straight into the input with Ctrl/⌘+V. Drag it against the left, right, or top screen edge and it docks half-hidden (macOS); hover and it slides fully out. Near the bottom edge it pops back fully into view.
+A draggable, always-on-top bubble that does not steal focus. It breathes when idle, spins while thinking, and turns amber when it needs you — opening the chat window by itself. Closing the window hides it; the bubble stays. When the main window is not in front, the bubble also shows a compact rolling feed of the agent's own running commentary ("let me open CSDN first…"), so you can tell what it is doing without switching windows — tool commands, tool output and the final answer never appear there. While Helper is still loading its resources at startup, a circular progress arc sweeps the bubble's edge (hover shows "initializing") and disappears once startup finishes; during that window double-click, right-click, file drop and hold-to-talk are paused, while dragging stays available. During a turn, the orbiting icons show only the tools actually invoked and the plugins genuinely participating in that turn (the browser plugin icon only appears while a browser tool is running). Paste screenshots straight into the input with Ctrl/⌘+V. Drag it against the left, right, or top screen edge and it docks half-hidden (macOS); hover and it slides fully out. Near the bottom edge it pops back fully into view.
 
 | At work | Idle |
 |:---:|:---:|
 | <img src="assets/bubble-multi.png" alt="The bubble, with the icons of two AI assistants at work around it" width="200"> | <img src="assets/bubble-peers.png" alt="The idle bubble, with a connected coworker's avatar hanging below it" width="200"> |
+
+### Crash recovery: if it crashes, you still learn why
+
+When Helper crashes unexpectedly it leaves the crash scene in the workspace under `crash/` (exception and stack, recent logs, system crash report). On the next launch it analyzes the cause and asks on the bubble: "The app crashed last run: …. Fix it automatically?" Choosing **Auto-fix** opens the chat window with the cause and report path handed to the main assistant to check the environment and configuration and fix what it can; **Ignore** dismisses it. Crash reports are masked first (API keys, tokens and local user paths removed) and submitted automatically, with failed uploads retried on the next launch. The prompt only appears when there is real crash evidence — force-quits, restarts and updater exits do not trigger it.
 
 ### Hold to talk: voice input, two ways
 
@@ -353,6 +357,7 @@ Runtime state is generated automatically and stays out of version control:
 | `workspace/models.json` | Model provider configuration (including the optional transcription model) |
 | `workspace/mcp-user.json` | User-level MCP config: servers added by the agent (`mcp_add_server`), enable/disable overrides from the settings page (same-name override) and uninstall tombstones for app-level entries (`Removed`); takes effect when Helper restarts |
 | `workspace/voice/voice-log.txt` | Voice input diagnostic log (capture sizes, engine, failure codes; never audio content) |
+| `workspace/crash/` | Crash reports: pending/report records, runtime log `helper.log` and session sentinel (masked; analyzed and submitted on next launch) |
 | `workspace/models/asr/` | Local speech-recognition model files (downloaded from the plugin server, SHA-256 verified) |
 | `workspace/models/tts/`, `workspace/voice/tts-log.txt` | Voice-announce model files (SHA-256 verified) and announce diagnostic log (synth/play timings and error codes; never the spoken text) |
 | `workspace/.ctx-archive/` | Archive: tool results older than two user turns are folded into placeholders that carry a path, and the early conversation trimmed away during compaction is stored here too (one folder per session, retrievable with `read_file`; removed when the session is deleted) |

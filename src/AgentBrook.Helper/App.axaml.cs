@@ -1,6 +1,7 @@
 ﻿using AgentBrook.Helper.Support;
 using AgentBrook.Helper.Windows;
 using AgentBrook.Helper.Core;
+using AgentBrook.Helper.Core.Crash;
 using AgentBrook.Helper.Views;
 using Avalonia;
 using Avalonia.Controls;
@@ -61,10 +62,8 @@ public partial class App : Application
             e.Handled = true;
             Console.Error.WriteLine($"[ui-unhandled] {e.Exception}");
         };
-        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
-        {
-            Console.Error.WriteLine($"[fatal] {e.ExceptionObject}");
-        };
+        // AppDomain 未处理异常（致命崩溃）由 CrashRuntime（Program.Main 已安装）持久化保存，
+        // 这里不再重复订阅，避免同一崩溃写两份记录。
         AvaloniaXamlLoader.Load(this);
         UiTheme.Init();   // 主题资源层：注册共享画刷并订阅系统外观（切主题见 AssistantIdentity.SaveTheme）
     }
@@ -82,6 +81,8 @@ public partial class App : Application
             A2A = new A2AExtensionHost(Controller);
             desktop.Exit += async (_, _) =>
             {
+                try { CrashRuntime.MarkCleanExit(); }
+                catch { }
                 try { await A2A.DisposeAsync(); }
                 catch (Exception ex) { Console.Error.WriteLine($"[a2a] shutdown failed: {ex}"); }
             };
@@ -173,6 +174,9 @@ public partial class App : Application
             var bubble = new BubbleWindow();
             Controller.AttachBubble(bubble);
             desktop.MainWindow = bubble;
+
+            // 上次崩溃恢复：气泡显示原因/是否自动修复，后台补报崩溃反馈到后台 API
+            CrashRecoveryFlow.Start(Controller);
 
             // 每日首次启动检查更新（发现新版本时气泡提醒，可一键转设置自动更新）
             _ = Controller.CheckUpdateOnStartupAsync();

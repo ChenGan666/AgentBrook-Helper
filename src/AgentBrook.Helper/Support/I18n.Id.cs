@@ -758,6 +758,22 @@ internal static partial class I18n
         ["ui.voice.model.downloading"] = "Mengunduh model suara…",
         ["ui.voice.model.download.failed"] = "Gagal mengunduh model suara",
         ["ui.voice.overlay.hint"] = "Hasil akan ditambahkan ke kotak input · gerakkan untuk batal · lepas untuk selesai",
+
+        // ── Crash capture & recovery ──
+        ["ui.crash.detected"] = "Aplikasi mengalami crash saat terakhir berjalan: {0}. Perbaiki otomatis?",
+        ["ui.crash.detail.short"] = "Petunjuk: {0}",
+        ["ui.crash.fix"] = "Perbaiki otomatis",
+        ["ui.crash.ignore"] = "Abaikan",
+        ["ui.crash.agent.not.ready"] = "Asisten belum siap. Selesaikan konfigurasi model terlebih dahulu, lalu minta asisten memperbaiki masalahnya",
+        ["ui.crash.cause.permission"] = "Izin sistem belum diberikan atau ditolak",
+        ["ui.crash.cause.browser"] = "Runtime otomasi browser mengalami crash",
+        ["ui.crash.cause.render"] = "Thread rendering antarmuka mengalami crash",
+        ["ui.crash.cause.config"] = "Konfigurasi model hilang atau tidak valid",
+        ["ui.crash.cause.memory"] = "Memori tidak mencukupi",
+        ["ui.crash.cause.plugin"] = "Kesalahan runtime plugin",
+        ["ui.crash.cause.disk"] = "Ruang disk tidak cukup atau kesalahan sistem berkas",
+        ["ui.crash.cause.unknown"] = "Aplikasi mengalami crash tak terduga",
+        ["ui.crash.repair.prompt"] = "Aplikasi mengalami crash saat terakhir berjalan karena \"{0}\". Petunjuk: {1}. Laporan crash tersimpan di ruang kerja pada {2}. Baca laporan terlebih dahulu untuk memastikan penyebabnya, periksa lingkungan dan konfigurasi terkait (misalnya izin sistem belum diberikan, masalah plugin atau konfigurasi), lalu perbaiki otomatis bila memungkinkan; untuk hal yang perlu saya lakukan manual, berikan langkah yang jelas. Setelah selesai, jelaskan penyebab dan hasil perbaikannya secara singkat.",
     };
 }
 

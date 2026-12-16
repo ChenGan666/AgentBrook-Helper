@@ -18,7 +18,8 @@ public abstract record BrookEvent
     /// <summary>运行状态变化。</summary>
     public sealed record Status(BrookRunState State, string? Detail = null) : BrookEvent;
 
-    /// <summary>本回合启用的插件清单（v1.1）：气泡据此在上方显示插件图标（最少 3 秒，回合结束隐藏）。</summary>
+    /// <summary>本回合经聊天装饰链生效的插件清单（v1.1，仅装饰器型）：气泡据此显示插件图标（最少 3 秒，回合结束隐藏）。
+    /// 能力型/被动插件（浏览器/语音/IM）不在其中，由宿主按实际工具/能力调用展示。</summary>
     public sealed record PluginsInvoked(IReadOnlyList<string> Ids) : BrookEvent;
 
     /// <summary>助手文本增量。</summary>

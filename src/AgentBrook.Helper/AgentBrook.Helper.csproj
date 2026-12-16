@@ -20,6 +20,7 @@
     <InternalsVisibleTo Include="AgentBrook.Helper.Im.Tests" />
     <InternalsVisibleTo Include="AgentBrook.Helper.Voice.Tests" />
     <InternalsVisibleTo Include="AgentBrook.Helper.Theme.Tests" />
+    <InternalsVisibleTo Include="AgentBrook.Helper.Crash.Tests" />
   </ItemGroup>
 
   <ItemGroup>

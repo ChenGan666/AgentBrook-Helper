@@ -1,6 +1,7 @@
 ﻿using System.IO;
 using AgentBrook.Helper.Support;
 using AgentBrook.Helper.Core;
+using AgentBrook.Helper.Core.Browser;
 using AgentBrook.Helper.Views;
 using AgentBrook.Agent;
 using Avalonia;
@@ -30,12 +31,13 @@ public partial class BubbleWindow
     // ───────────────────────── F3：工具/子Agent 轨道图标 ─────────────────────────
 
     /// <summary>
-    /// 回合轨道不展示的插件：Agent 每回合发出的 PluginsInvoked = 全量已启用插件（管线装饰链语义），
-    /// 但 asr（语音输入能力）/ tts（后台自动播报，doc/Voice/07）在回合内无调用语义——
-    /// 用户预期轨道图标 =「本回合实际用到」，被动能力插件每轮都上轨会被误读为"每轮都在调用"。
+    /// 回合轨道不展示的插件（兜底过滤）：Agent 的 PluginsInvoked 现在只含经聊天装饰链生效的插件，
+    /// 但宿主侧再排除无调用语义的被动能力插件——asr（语音输入）/ tts（后台播报）/
+    /// browser-automation（浏览器工具由 browser_* ToolStarted/ToolCompleted 直接驱动轨道图标，
+    /// 不能因"已启用"每轮都上轨；用户预期轨道图标 =「本回合实际用到」）。
     /// 上半圈静态插件入口（Plugins.cs RefreshPluginOrbit）不受此限——那是"已启用"快捷入口，点击进设置。
     /// </summary>
-    private static readonly string[] TurnOrbitHiddenPlugins = ["asr", "tts"];
+    private static readonly string[] TurnOrbitHiddenPlugins = ["asr", "tts", BrowserPluginWatcher.PluginId];
 
     private void OnControllerEvent(BrookEvent e)
     {
@@ -45,10 +47,25 @@ public partial class BubbleWindow
             {
                 case BrookEvent.ToolStarted t when t.Name != "ask_user"
                     && !t.Name.StartsWith("log:") && t.Name != "__clear__":
-                    AddOrbit(t.Name);
+                    if (BrowserToolsAdapter.IsBrowserToolName(t.Name))
+                    {
+                        // 浏览器插件不是装饰器：只有真正执行 browser_* 工具时才亮出插件图标
+                        AddPluginOrbit(BrowserPluginWatcher.PluginId);
+                    }
+                    else
+                    {
+                        AddOrbit(t.Name);
+                    }
                     break;
                 case BrookEvent.ToolCompleted tc:
-                    RemoveOrbit(tc.Name);
+                    if (BrowserToolsAdapter.IsBrowserToolName(tc.Name))
+                    {
+                        RemovePluginOrbit(BrowserPluginWatcher.PluginId);
+                    }
+                    else
+                    {
+                        RemoveOrbit(tc.Name);
+                    }
                     if (tc.Name == "delegate_task")
                     {
                         // delegate 子代理收尾：眼睛"完成"态停留 2.5s 后下轨

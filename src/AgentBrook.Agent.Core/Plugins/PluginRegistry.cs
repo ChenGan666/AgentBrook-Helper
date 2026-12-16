@@ -61,9 +61,17 @@ public sealed class PluginRegistry
     public T? GetCapability<T>() where T : class, IPluginCapability =>
         _loaded.Values.FirstOrDefault(l => l.Enabled && l.Plugin is T)?.Plugin as T;
 
-    /// <summary>当前已启用插件的 id 清单（回合开始时宿主经事件告知 UI）。</summary>
+    /// <summary>当前已启用插件的 id 清单（全部能力，含无装饰器/工具型插件）。</summary>
     public IReadOnlyList<string> EnabledIds() =>
         _loaded.Values.Where(l => l.Enabled).Select(l => l.Plugin.Id).ToList();
+
+    /// <summary>
+    /// 本回合真正经聊天装饰链生效的已启用插件 id（只有实现 IChatClientDecorator 的插件，如脱敏）。
+    /// 能力型/被动插件（浏览器、语音、IM）不在此列——它们由具体工具执行/能力调用事件体现，
+    /// 不应在每轮都当成"被调用"上轨（浏览器插件曾因此每轮显示星球图标）。
+    /// </summary>
+    public IReadOnlyList<string> EnabledDecoratorIds() =>
+        _loaded.Values.Where(l => l.Enabled && l.Decorator is not null).Select(l => l.Plugin.Id).ToList();
 
     /// <summary>聚合所有已启用插件的聊天客户端装饰器（按注册序依次包装）；无装饰器 → null。</summary>
     public Func<IChatClient, IChatClient>? BuildChatClientPipeline()

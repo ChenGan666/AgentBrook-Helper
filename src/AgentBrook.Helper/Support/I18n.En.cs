@@ -758,5 +758,21 @@ internal static partial class I18n
         ["ui.voice.model.downloading"] = "Downloading voice model…",
         ["ui.voice.model.download.failed"] = "Voice model download failed",
         ["ui.voice.overlay.hint"] = "Result will be appended to the input box · move to cancel · release to finish",
+
+        // ── Crash capture & recovery ──
+        ["ui.crash.detected"] = "The app crashed last run: {0}. Fix it automatically?",
+        ["ui.crash.detail.short"] = "Clue: {0}",
+        ["ui.crash.fix"] = "Auto-fix",
+        ["ui.crash.ignore"] = "Ignore",
+        ["ui.crash.agent.not.ready"] = "The assistant is not ready yet. Complete the model configuration first, then ask it to fix the issue",
+        ["ui.crash.cause.permission"] = "System permission not granted or denied",
+        ["ui.crash.cause.browser"] = "Browser automation runtime crashed",
+        ["ui.crash.cause.render"] = "UI render thread crashed",
+        ["ui.crash.cause.config"] = "Model configuration missing or invalid",
+        ["ui.crash.cause.memory"] = "Out of memory",
+        ["ui.crash.cause.plugin"] = "Plugin runtime error",
+        ["ui.crash.cause.disk"] = "Insufficient disk space or file system error",
+        ["ui.crash.cause.unknown"] = "Unexpected application crash",
+        ["ui.crash.repair.prompt"] = "The app crashed last run due to \"{0}\". Clue: {1}. The crash report is saved in the workspace at {2}. Please read the report first to confirm the cause, check the related environment and configuration (e.g. missing system permissions, plugin or configuration issues), and fix it automatically where possible; for anything I need to do manually, give clear steps. When done, briefly explain the cause and result.",
     };
 }

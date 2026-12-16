@@ -758,5 +758,21 @@ internal static partial class I18n
         ["ui.voice.model.downloading"] = "语音模型下载中…",
         ["ui.voice.model.download.failed"] = "语音模型下载失败",
         ["ui.voice.overlay.hint"] = "识别结果将追加到输入框，移动取消，松开结束",
+
+        // ── 崩溃捕获与恢复 ──
+        ["ui.crash.detected"] = "上次运行发生崩溃：{0}。是否自动修复？",
+        ["ui.crash.detail.short"] = "线索：{0}",
+        ["ui.crash.fix"] = "自动修复",
+        ["ui.crash.ignore"] = "忽略",
+        ["ui.crash.agent.not.ready"] = "助手尚未就绪，请先完成模型配置后再让助手修复",
+        ["ui.crash.cause.permission"] = "系统权限未授权或被拒绝",
+        ["ui.crash.cause.browser"] = "浏览器自动化运行时崩溃",
+        ["ui.crash.cause.render"] = "界面渲染线程崩溃",
+        ["ui.crash.cause.config"] = "模型配置缺失或无效",
+        ["ui.crash.cause.memory"] = "内存不足",
+        ["ui.crash.cause.plugin"] = "插件运行异常",
+        ["ui.crash.cause.disk"] = "磁盘空间不足或文件系统异常",
+        ["ui.crash.cause.unknown"] = "程序异常崩溃",
+        ["ui.crash.repair.prompt"] = "上次运行因「{0}」崩溃。线索：{1}。崩溃报告保存在工作区 {2}。请先读取报告确认崩溃原因，检查相关环境与配置（例如系统权限未授权、插件或配置异常）并尽量自动修复；需要我手动操作的地方请给出明确步骤。修复完成后请简要说明原因与处理结果。",
     };
 }

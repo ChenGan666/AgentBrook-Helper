@@ -1591,8 +1591,9 @@ public sealed class BrookAgent : IAsyncDisposable
             yield return CompactNoticeEvent(compacted);
         }
 
-        // v1.1：本回合启用的插件（管线装饰链）——气泡据此显示插件图标（最少 3 秒，回合结束隐藏）
-        var invoked = PluginManager?.Registry.EnabledIds();
+        // v1.1：本回合经聊天装饰链生效的插件——气泡据此显示插件图标（最少 3 秒，回合结束隐藏）；
+        // 只有装饰器型插件算"本轮被调用"（能力型/被动插件不在此列，由宿主按实际工具/能力事件展示）
+        var invoked = PluginManager?.EnabledDecoratorIds();
         if (invoked is { Count: > 0 })
         {
             yield return new BrookEvent.PluginsInvoked(invoked);
