@@ -7,9 +7,11 @@
 
 # AgentBrook Helper
 
-**An AI coworker on your desktop. Say it, it's done.**
+**Meet the little droplet that works alongside you.**
 
-No coding · No tech skills · Ready to go
+<img src="assets/Helper-expanded.png" width="240" alt="A wizard droplet surrounded by five paired Helpers in different outfits">
+
+Double-click to chat · Hold to speak · Hover to see your team
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![.NET](https://img.shields.io/badge/.NET-10-512BD4.svg)](https://dotnet.microsoft.com/download)
@@ -18,6 +20,7 @@ No coding · No tech skills · Ready to go
 English · [简体中文](./README.zh-CN.md) · [Website](https://helper.agentbrook.com) · [Download](https://github.com/ChenGan666/AgentBrook-Helper/releases/latest)
 
 </div>
+> **[Highlights in 1.0.193](src/AgentBrook.Helper/release-notes.txt)** · The droplet is now the default desktop assistant. Choose from 16 outfits and recognize paired Helpers by what they wear on your desktop, in A2A chats and in the `@` menu.
 
 | Just say it | Plans first | AIs split the work | Asks you first |
 |:---:|:---:|:---:|:---:|
@@ -29,9 +32,9 @@ English · [简体中文](./README.zh-CN.md) · [Website](https://helper.agentbr
 
 ## What this is
 
-AgentBrook Helper lives in a small bubble in the corner of your screen. Tell it a task in plain words and it gets to work — organizing files, drafting documents, researching, building spreadsheets.
+AgentBrook Helper is a desktop AI assistant for macOS and Windows. Like the brook in its name, it works quietly alongside you. A small droplet stays in the corner of your screen while you work. Its expression tells you when it needs a decision.
 
-- Double-click the bubble to start, as easy as chatting.
+- Double-click the droplet and ask, “Group the receipts in Downloads by month and put the totals in a spreadsheet.”
 - Before running commands or installing anything, it asks you first.
 - Split a task across several AIs — even on coworkers' computers.
 
@@ -71,21 +74,29 @@ Set against the AI chat tools you're used to:
 
 ## What you get
 
-### An ambient bubble
+### Check progress at a glance
 
-A draggable, always-on-top bubble that does not steal focus. It breathes when idle, spins while thinking, and turns amber when it needs you — opening the chat window by itself. Closing the window hides it; the bubble stays. When the main window is not in front, the bubble also shows a compact rolling feed of the agent's own running commentary ("let me open CSDN first…"), so you can tell what it is doing without switching windows — tool commands, tool output and the final answer never appear there. While Helper is still loading its resources at startup, a circular progress arc sweeps the bubble's edge (hover shows "initializing") and disappears once startup finishes; during that window double-click, right-click, file drop and hold-to-talk are paused, while dragging stays available. During a turn, the orbiting icons show only the tools actually invoked and the plugins genuinely participating in that turn (the browser plugin icon only appears while a browser tool is running). Paste screenshots straight into the input with Ctrl/⌘+V. Drag it against the left, right, or top screen edge and it docks half-hidden (macOS); hover and it slides fully out. Near the bottom edge it pops back fully into view.
+The droplet changes its pose as it thinks, calls a tool, listens or waits for your approval. When you switch windows, a short progress note keeps you up to date. Tool output and final answers stay in chat. The icons around the droplet show which tools and plugins are active.
 
-| At work | Idle |
-|:---:|:---:|
-| <img src="assets/bubble-multi.png" alt="The bubble, with the icons of two AI assistants at work around it" width="200"> | <img src="assets/bubble-peers.png" alt="The idle bubble, with a connected coworker's avatar hanging below it" width="200"> |
+Drag it out of the way without losing focus. On macOS, tuck it against the left, right or top edge and hover to bring it back. During startup you can still move it while the progress arc fills. Once ready, double-click to open chat, hold to dictate or drop a file onto it.
 
-### Wardrobe: dress your desktop bubble as a droplet assistant
+| Paired Helpers at rest | Hover to expand | Type `@` to choose a Helper |
+|:---:|:---:|:---:|
+| <img src="assets/Helper-compact.png" width="220" alt="Compact peer row"> | <img src="assets/Helper-expanded.png" width="220" alt="Expanded peer ring"> | <img src="assets/Main-mention.png" width="220" alt="Online and offline peers in the mention menu"> |
 
-Settings → Basic → Wardrobe (or right-click the bubble → "Wardrobe") lets you dress the desktop bubble: 16 complete outfits across four collections — Classic (Original / Artist / Rainy / Wizard), Travel (Captain / Pilot / Explorer / Detective), Everyday (Baker / Gardener / DJ / Snowfall), Fantasy (Berry / Royal / Panda / Dream); switch collections with the tabs above, or mix and match five body colours, sixteen hats and sixteen coats freely. Click the large preview and it waves hello, and "Still mode" pauses animation. Trying things on only changes the preview — switch to another settings page and your draft stays, close Settings and unsaved changes are discarded.
+### Make the droplet yours
 
-"Apply droplet" turns the desktop bubble into the droplet assistant right away: it has dedicated poses and faces while thinking, calling tools, waiting for your approval or answer, and listening to your voice — and it keeps the same left/right/top edge docking and hover slide-out as the classic bubble. "Use classic bubble" switches back and keeps your outfit for next time; the current choice is saved to `bubble-mascot-v1.json` in the workspace and restored on the next launch. A first launch with no such file picks a random preset from 1–15 and saves it; afterwards your choice is kept — including the plain white droplet, Still mode or the classic bubble — and a damaged preference file falls back to the original. Applying waits for an active recording to finish. Available in Simplified Chinese, English and Bahasa Indonesia, in both dark and light themes; all droplet artwork ships with the app — nothing to download.
+A new workspace starts with a randomly chosen outfit. Helper remembers your choice across restarts. **Right-click the droplet → Wardrobe** or open **Settings → Basic → Wardrobe**.
 
-The "Show outfit to paired peers" switch (on by default) decides whether your applied outfit is shared with helpers on your LAN: trying things on never leaves the machine, and nothing is published until you press "Apply droplet". Applying also composes the body, coat, eyes and hat into a 128×128 transparent PNG stored at `a2a/mascot.png` in the workspace, synced through the existing authenticated profile endpoint. Receivers send an `X-AgentBrook-Portrait-SHA256` digest on later requests, so an unchanged image is omitted while other profile data still refreshes; heartbeats carry only outfit IDs and the digest. With sharing off or the classic bubble active, peers see the original droplet; older peers still fall back to layer IDs.
+<img src="assets/Wardrobe-light.png" width="720" alt="Wardrobe in Chinese showing the Pilot preview and separate color, hat and clothing controls">
+
+1. Pick one of **16 looks** across Classic, Travel, Everyday and Fantasy, or mix five body colors with hats and clothes. Try the Pilot’s goggles with the Artist’s scarf.
+2. Click the preview to say hello. Turn on **Still mode** for a quieter desktop. Only you see the preview.
+3. Choose **Apply droplet** to wear it. **Use classic bubble** switches back without losing your outfit.
+
+**Share look with paired peers** is on by default. Paired Helpers on your LAN see your applied outfit on the desktop, in A2A chats and in the `@` menu. Turn sharing off and apply to show the plain white droplet instead.
+
+**Upgrading to 1.0.193?** Your outfit replaces the separate avatar picker. Find the theme and bubble position reset under **Settings → General**.
 
 ### Crash recovery: if it crashes, you still learn why
 
@@ -219,7 +230,11 @@ The network does more than chat. **File transfers** are chunked, SHA-256 verifie
 
 A built-in business scenario shows the pattern: Helpers acting for different departments file daily sales reports with signed, idempotent, de-duplicated submissions, aggregated by a coordinator.
 
-Paired Helpers that are online on your LAN also perch under the main bubble as small droplets of their own — up to three when collapsed, then a +N badge; rest the pointer on one for about 160 ms to fan them out into rings, and move away to tuck them back. Hover to see the name and work state (online, away, busy, waiting for user…), and click one to jump straight to your session with that Helper; they hide along with the main droplet when it docks. Each paired peer wears the outfit they picked in the Wardrobe: the desktop prefers the 128×128 portrait PNG the peer publishes (see Wardrobe), falls back to local layered artwork by outfit IDs until that image arrives, and shows the default droplet when sharing is off or the peer is unpaired. The same droplet portraits run through the A2A workspace: the local card, peer list, private-chat list, message senders, right-hand members and group @ candidates all show current outfits and tell same-name peers apart by NodeId; already-loaded history updates as outfits change without rewriting session events, and groups, @all and event-type icons stay as they are. Type @ in the main window input to summon the member picker and it shows each partner's droplet too (offline partners use cached profiles), keeping the "@all" megaphone and # group icons, filtering and Enter insertion unchanged. Droplets are now the single identity style — there is no separate avatar or icon to configure.
+**On the desktop**, up to three online paired Helpers sit below your droplet. A +N badge counts the rest. Hover to expand the ring and see each name and work status. Click a Helper to open a conversation. Move away to collapse the ring, or dock the droplet to hide everyone.
+
+**To mention a Helper**, type `@` in the main window, filter by name and press Enter. Offline Helpers keep their cached outfits. Group mentions use the same portraits, while groups and `@all` keep their own icons.
+
+**When someone changes outfits**, A2A updates their portrait even on messages already in view. Node IDs distinguish people with the same name. Helper draws the outfit locally from its layer IDs until the 128×128 PNG arrives through the authenticated profile service.
 
 ### Token cards: 24-hour trial, pay-as-you-go top-ups
 
@@ -291,7 +306,7 @@ cd AgentBrook.Helper
 dotnet run
 ```
 
-**3. A bubble appears in the top-right corner.** Double-click it and start talking.
+**3. Double-click the droplet to chat.** If you kept the classic bubble, double-click that instead.
 
 <details>
 <summary>Or run the console host instead</summary>
@@ -306,13 +321,13 @@ cd src/AgentBrook.Agent && dotnet run
 
 ## Cheat sheet
 
-| Bubble | State / action |
+| Desktop assistant | State / action |
 |---|---|
 | Double-click | Open or hide the chat window |
-| Drag | Move it; dock half-hidden against a screen edge |
-| Breathing blue | Idle |
-| Spinning gear | Thinking / working |
-| Amber | Waiting for your approval or answer (opens the window itself) |
+| Drag | Move the assistant or dock it at a supported edge |
+| Hold and release | Dictate into the chat input |
+| Hover over peers | Expand the group and click a peer to chat |
+| Classic bubble | Blue when idle, spinning gear while working, amber when waiting for you |
 | Right-click | Open chat / switch model / wardrobe / settings / quit |
 
 | Chat window | Action |
