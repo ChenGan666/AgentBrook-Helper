@@ -33,7 +33,15 @@ public static class A2AEndpointMapper
             return await next(context);
         });
 
-        api.MapGet("/profile", async () => await host.Pairing.GetProfileAsync());
+        api.MapGet("/profile", async (HttpContext context) =>
+        {
+            var profile = await host.Pairing.GetProfileAsync();
+            // Omit only the unchanged PNG. Names, capabilities and outfit IDs still refresh.
+            if (profile.Mascot?.PortraitHash is { Length: 64 } hash &&
+                context.Request.Headers[ProfileDto.CachedPortraitHeader].ToString() == hash)
+                profile.Icon = null;
+            return profile;
+        });
         api.MapGet("/presence", () => host.Presence.GetLocalPresence());
         api.MapPost("/presence/heartbeat", async (HttpContext context, PresenceDto dto) =>
         {

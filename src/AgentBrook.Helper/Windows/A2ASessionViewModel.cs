@@ -31,6 +31,7 @@ public sealed class A2APeerItem : INotifyPropertyChanged
         _presence = presence;
         _mood = mood;
         OnPropertyChanged(nameof(Peer));
+        OnPropertyChanged(nameof(Name));
         OnPropertyChanged(nameof(DisplayName));
         OnPropertyChanged(nameof(NodeIdShort));
         OnPropertyChanged(nameof(Trust));
@@ -41,6 +42,7 @@ public sealed class A2APeerItem : INotifyPropertyChanged
         OnPropertyChanged(nameof(ShowUnpairButton));
     }
 
+    public A2AAvatar Avatar { get; init; } = new();
     public PeerNode Peer => _peer;
     public string NodeId => _peer.NodeId;
     public string Name => _peer.DisplayName ?? _peer.NodeId[..Math.Min(10, _peer.NodeId.Length)];
@@ -82,25 +84,25 @@ public sealed class A2ASessionItem : INotifyPropertyChanged
     private A2ASession _session;
 
     public A2ASessionItem(A2ASession session, string localNodeId,
-        Func<string, string>? resolveMember, Func<string, string>? resolveMemberIcon = null)
+        Func<string, string>? resolveMember, Func<string, A2AAvatar>? resolveAvatar = null)
     {
         _session = session;
         LocalNodeId = localNodeId;
         ResolveMember = resolveMember;
-        ResolveMemberIcon = resolveMemberIcon;
+        ResolveAvatar = resolveAvatar;
     }
 
     /// <summary>周期刷新时就地更新会话数据并通知 UI（标题/摘要/图标随之刷新，不重建集合）。
     /// 解析器每次刷新都以新 peers 快照重建，必须一并替换，否则头像停在创建时的旧值。</summary>
     public void Update(A2ASession session,
-        Func<string, string>? resolveMember = null, Func<string, string>? resolveMemberIcon = null)
+        Func<string, string>? resolveMember = null, Func<string, A2AAvatar>? resolveAvatar = null)
     {
         _session = session;
         if (resolveMember is not null) ResolveMember = resolveMember;
-        if (resolveMemberIcon is not null) ResolveMemberIcon = resolveMemberIcon;
+        if (resolveAvatar is not null) ResolveAvatar = resolveAvatar;
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(Summary));
-        OnPropertyChanged(nameof(Icon));
+        OnPropertyChanged(nameof(Avatar));
     }
 
     public A2ASession Session => _session;
@@ -111,8 +113,8 @@ public sealed class A2ASessionItem : INotifyPropertyChanged
     /// <summary>nodeId → 纯名称解析器（由 ViewModel 按已配对 Peer 资料填充）。</summary>
     public Func<string, string>? ResolveMember { get; private set; }
 
-    /// <summary>nodeId → 原始图标形态解析器（emoji / data: / img:），供 PeerIconView 渲染。</summary>
-    public Func<string, string>? ResolveMemberIcon { get; private set; }
+    private Func<string, A2AAvatar>? ResolveAvatar { get; set; }
+    public A2AAvatar? Avatar => ResolveAvatar?.Invoke(OtherNodeId ?? "");
 
     /// <summary>本机是否为该群协调者（群主）：控制群组行内「改名 / 关闭」图标按钮的可见性。</summary>
     public bool IsCoordinator => string.Equals(_session.CoordinatorNodeId, LocalNodeId, StringComparison.Ordinal);
@@ -141,11 +143,6 @@ public sealed class A2ASessionItem : INotifyPropertyChanged
         _session.Members.FirstOrDefault(x => x.NodeId != LocalNodeId)?.NodeId
         ?? _session.Members.FirstOrDefault(x => x.Role == "peer")?.NodeId;
 
-    /// <summary>列表行图标：群会话固定 👥；peer 会话取对方原始图标形态。</summary>
-    public string Icon => _session.Kind == SessionKind.Group
-        ? "👥"
-        : OtherNodeId is { } nid ? ResolveMemberIcon?.Invoke(nid) ?? "🤖" : "🤖";
-
     /// <summary>群名等元数据变更后调用：刷新标题/摘要绑定。</summary>
     public void RefreshTitle()
     {
@@ -164,7 +161,7 @@ public sealed class A2AMemberItem : INotifyPropertyChanged
     public required string NodeId { get; init; }
     public required string NodeIdShort { get; init; }
     public required string DisplayName { get; init; }   // 纯名称文本；本机成员带「（本机）」后缀
-    public required string Icon { get; init; }          // 原始图标形态（emoji / img: / data:），供 PeerIconView 渲染
+    public required A2AAvatar Avatar { get; init; }
     public required string Role { get; init; }
 
     /// <summary>本机为群主且该成员不是自己时为 true：成员行悬停显示「踢出」按钮。</summary>
@@ -209,14 +206,11 @@ public sealed class A2AEventItem
 {
     public required SessionEvent Event { get; init; }
     public string Time => Event.Timestamp.LocalDateTime.ToString("HH:mm:ss");
-    public string SenderIcon => string.IsNullOrWhiteSpace(Event.SenderIcon) ? "🤖" : Event.SenderIcon!;
-
-    /// <summary>事件行文字前缀：图片头像无法嵌入文本，用占位 emoji。</summary>
-    public string Sender => $"{Views.PeerIconCodec.ForText(SenderIcon)} {SenderName}";
+    public required A2AAvatar Avatar { get; init; }
     public string SenderName => string.IsNullOrWhiteSpace(Event.SenderName)
         ? Event.SenderNodeId[..Math.Min(10, Event.SenderNodeId.Length)]
         : Event.SenderName!;
-    public bool IsRemote => !string.Equals(Event.SenderName, A2ASessionViewModel.LocalDisplayName, StringComparison.Ordinal);
+    public bool IsRemote { get; init; }
     public string Type => Event.Type.ToString();
     public string Content
     {
@@ -285,11 +279,33 @@ public sealed class A2AEventItem
 
 public sealed class A2ASessionViewModel : INotifyPropertyChanged, IDisposable
 {
-    /// <summary>本机 Helper 显示名，用于区分事件流中的本机/远端发送主体。</summary>
-    internal static string LocalDisplayName = "";
+    public A2AAvatar LocalAvatar { get; } = new();
+    private readonly Dictionary<string, A2AAvatar> _avatars = new(StringComparer.Ordinal);
 
-    /// <summary>本机 Helper 图标（emoji 或 img:/data: 图片形态），供「本机 Helper」卡片渲染。</summary>
-    public string LocalIcon { get; private set; } = "🤖";
+    internal A2AAvatar AvatarFor(string id)
+    {
+        if (!string.IsNullOrEmpty(id) && id == NodeId) return LocalAvatar;
+        id ??= "";
+        if (!_avatars.TryGetValue(id, out var avatar))
+            _avatars.Add(id, avatar = new A2AAvatar());
+        return avatar;
+    }
+
+    // Never display stale private looks for removed, revoked or unpaired nodes.
+    private void RefreshAvatars(IEnumerable<PeerNode> peers, IReadOnlyDictionary<string, PresenceSnapshot> remote)
+    {
+        var trusted = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var peer in peers)
+        {
+            if (peer.NodeId == NodeId || peer.TrustState != PeerTrustState.Trusted) continue;
+            trusted.Add(peer.NodeId);
+            remote.TryGetValue(peer.NodeId, out var presence);
+            var mascot = LanPeerInfo.ResolveMascot(peer, presence);
+            AvatarFor(peer.NodeId).Update(LanPeerInfo.ResolveLook(mascot), MascotPortrait.FromPeer(peer, mascot));
+        }
+        foreach (var (id, avatar) in _avatars)
+            if (!trusted.Contains(id)) avatar.Update(MascotLab.Wardrobe.Preset(0));
+    }
 
     private readonly A2AExtensionController _controller;
     private readonly string _sessionsFile;
@@ -302,14 +318,16 @@ public sealed class A2ASessionViewModel : INotifyPropertyChanged, IDisposable
     public A2ASessionViewModel(A2AExtensionController controller)
     {
         _controller = controller;
-        LocalDisplayName = controller.Host?.Identity.Identity.DisplayName ?? controller.Config.DisplayName;
-        LocalIcon = controller.Config.Icon;   // 本机卡片头像原始形态（emoji / img:）
+        LocalAvatar.SetLook(controller.LocalLook);
+        _controller.LocalLookChanged += LocalAvatar.SetLook;
         _sessionsFile = Path.Combine(UiPrefs.WorkspaceDir(), "a2a", "helper-sessions.json");
         _controller.Changed += OnControllerChanged;
         // 群自动交流决策轨迹上状态栏（exe 启动时看不到 stderr，这是排障的唯一可见出口）
-        _controller.AutoTalkTrace += msg =>
-            Avalonia.Threading.Dispatcher.UIThread.Post(() => Status = $"自动交流：{msg}");
+        _controller.AutoTalkTrace += OnTrace;
     }
+
+    private void OnTrace(string msg) =>
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => Status = $"自动交流：{msg}");
 
     public ObservableCollection<A2APeerItem> Peers { get; } = new();
     public ObservableCollection<A2ASessionItem> PeerSessions { get; } = new();
@@ -389,6 +407,7 @@ public sealed class A2ASessionViewModel : INotifyPropertyChanged, IDisposable
             }
             var peers = await host.Store.GetPeersAsync(_cts.Token);
             var remote = host.Presence.GetRemotePresences();
+            RefreshAvatars(peers, remote);
             // 用户补充原则：PEERS 只显示已配对节点 + 在线未配对节点（离线且未配对的无意义条目隐藏）。
             // Presence 心跳只在已配对节点间互发；未配对节点的存活信号是发现信标（65 秒窗口）。
             var beaconAliveCutoff = DateTimeOffset.UtcNow.AddSeconds(-65);
@@ -424,7 +443,7 @@ public sealed class A2ASessionViewModel : INotifyPropertyChanged, IDisposable
                 var mood = presence?.Mood?.Label ?? presence?.Mood?.Code ?? "平静";
                 var existing = Peers.FirstOrDefault(x => x.NodeId == peer.NodeId);
                 if (existing is not null) existing.Update(peer, presenceText, mood);
-                else Peers.Add(new A2APeerItem(peer, presenceText, mood));
+                else Peers.Add(new A2APeerItem(peer, presenceText, mood) { Avatar = AvatarFor(peer.NodeId) });
                 if (peer.TrustState == PeerTrustState.PairingPending)
                     _controller.AddInteraction(A2AInteractionKind.Pairing, $"{peer.DisplayName ?? peer.NodeId} 请求配对", "确认后才可建立可信连接");
             }
@@ -489,11 +508,11 @@ public sealed class A2ASessionViewModel : INotifyPropertyChanged, IDisposable
 
     public async Task PairAsync(A2APeerItem peer)
     {
-        Status = $"正在与 {Views.PeerIconCodec.ForText(peer.Icon)} {peer.Name} 配对…（请在气泡/A2A 窗口确认验证码）";
+        Status = $"正在与 {peer.Name} 配对…（请在气泡/A2A 窗口确认验证码）";
         try
         {
             await _controller.PairAsync(peer, _cts.Token);
-            Status = $"✅ 已与 {Views.PeerIconCodec.ForText(peer.Icon)} {peer.Name} 完成配对";
+            Status = $"✅ 已与 {peer.Name} 完成配对";
         }
         catch
         {
@@ -506,11 +525,11 @@ public sealed class A2ASessionViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>单方面解除配对：通知对端 + 本端置为已解除；重新配对需重新双端确认。</summary>
     public async Task UnpairAsync(A2APeerItem peer)
     {
-        Status = $"正在解除与 {Views.PeerIconCodec.ForText(peer.Icon)} {peer.Name} 的配对…";
+        Status = $"正在解除与 {peer.Name} 的配对…";
         try
         {
             await _controller.UnpairAsync(peer, _cts.Token);
-            Status = $"已解除与 {Views.PeerIconCodec.ForText(peer.Icon)} {peer.Name} 的配对（重新配对需双方再次确认）";
+            Status = $"已解除与 {peer.Name} 的配对（重新配对需双方再次确认）";
         }
         catch
         {
@@ -541,33 +560,15 @@ public sealed class A2ASessionViewModel : INotifyPropertyChanged, IDisposable
         item.RefreshTitle();
     }
 
-    /// <summary>发送框 @ 弹层数据源：群成员显示名与图标（不含本机——@ 自己无意义）。</summary>
-    public List<(string NodeId, string Name, string Icon)> GetGroupMemberList(A2ASessionItem item)
+    // Reuse the active view's node identities. Typing @ does not require a synchronous DB read.
+    public IEnumerable<(string Name, A2AAvatar Avatar)> GetGroupMemberList(A2ASessionItem item)
     {
-        try
+        foreach (var member in item.Session.Members)
         {
-            var host = _controller.Host;
-            if (host is null)
-            {
-                return [];
-            }
-            var peers = host.Store.GetPeersAsync(_cts.Token).GetAwaiter().GetResult();
-            return item.Session.Members
-                .Where(m => m.NodeId != _controller.NodeId)
-                .Select(m =>
-                {
-                    var p = peers.FirstOrDefault(x => x.NodeId == m.NodeId);
-                    var name = string.IsNullOrWhiteSpace(p?.DisplayName)
-                        ? (m.NodeId.Length <= 12 ? m.NodeId : m.NodeId[..12])
-                        : p!.DisplayName!;
-                    var icon = string.IsNullOrWhiteSpace(p?.Icon) ? "🤖" : p!.Icon!;
-                    return (m.NodeId, name, icon);
-                })
-                .ToList();
-        }
-        catch
-        {
-            return [];
+            if (member.NodeId == NodeId) continue;
+            var name = Peers.FirstOrDefault(p => p.NodeId == member.NodeId)?.Name
+                ?? item.ResolveMember?.Invoke(member.NodeId) ?? Short(member.NodeId);
+            yield return (name, AvatarFor(member.NodeId));
         }
     }
 
@@ -582,11 +583,9 @@ public sealed class A2ASessionViewModel : INotifyPropertyChanged, IDisposable
         foreach (var member in session.Members)
         {
             var isSelf = member.NodeId == item.LocalNodeId;
-            // 本机不在 Peers 资料库里（不会作为别人的 Peer 出现），直接取本机身份的图标+名称，避免回退成截断 nodeId
-            var icon = isSelf ? _controller.Config.Icon : _controller.CurrentPeerIcon(member.NodeId);
             var label = isSelf
                 ? $"{_controller.Config.DisplayName}（本机）"
-                : _controller.CurrentPeerName(member.NodeId);   // 图标已由模板 PeerIconView 渲染，标签只留纯名称
+                : _controller.CurrentPeerName(member.NodeId);
             var online = isSelf;
             if (!isSelf && presences?.TryGetValue(member.NodeId, out var presence) == true
                 && presence?.Availability is PresenceAvailability.Online or PresenceAvailability.Away)
@@ -598,7 +597,7 @@ public sealed class A2ASessionViewModel : INotifyPropertyChanged, IDisposable
                 NodeId = member.NodeId,
                 NodeIdShort = Short(member.NodeId),
                 DisplayName = label,
-                Icon = icon,
+                Avatar = AvatarFor(member.NodeId),
                 Role = member.Role,
                 Online = online,
                 CanKick = isCoordinator && !isSelf
@@ -751,16 +750,22 @@ public sealed class A2ASessionViewModel : INotifyPropertyChanged, IDisposable
         {
             return;   // 压缩摘要不进对话流/审计（在右侧「摘要」页独立展示）
         }
-        Events.Add(new A2AEventItem { Event = entry });
+        var row = new A2AEventItem
+        {
+            Event = entry,
+            Avatar = AvatarFor(entry.SenderNodeId),
+            IsRemote = entry.SenderNodeId != NodeId
+        };
+        Events.Add(row);
         Audit.Add($"#{entry.Sequence} {entry.Type} · {Short(entry.SenderNodeId)} · {entry.Timestamp.LocalDateTime:HH:mm:ss}");
         if (entry.Type is SessionEventType.TaskOffered or SessionEventType.TaskAccepted or SessionEventType.TaskStatusChanged or SessionEventType.TaskCompleted or SessionEventType.TaskStateChanged)
-            Tasks.Add($"{entry.Type}: {new A2AEventItem { Event = entry }.Content}");
+            Tasks.Add($"{entry.Type}: {row.Content}");
         if (entry.Type is SessionEventType.ArtifactOffered or SessionEventType.ArtifactAccepted or SessionEventType.ArtifactReceived or SessionEventType.ArtifactPublished)
-            Artifacts.Add($"{entry.Type}: {new A2AEventItem { Event = entry }.Content}");
+            Artifacts.Add($"{entry.Type}: {row.Content}");
         if (entry.Type == SessionEventType.TaskOffered)
-            _controller.AddInteraction(A2AInteractionKind.TaskInvitation, "收到任务邀请", new A2AEventItem { Event = entry }.Content, entry.SessionId);
+            _controller.AddInteraction(A2AInteractionKind.TaskInvitation, "收到任务邀请", row.Content, entry.SessionId);
         if (entry.Type == SessionEventType.ArtifactOffered)
-            _controller.AddInteraction(A2AInteractionKind.FileReceive, "收到文件", new A2AEventItem { Event = entry }.Content, entry.SessionId);
+            _controller.AddInteraction(A2AInteractionKind.FileReceive, "收到文件", row.Content, entry.SessionId);
     }
 
     private readonly HashSet<string> _knownSessionIds = new();
@@ -779,8 +784,6 @@ public sealed class A2ASessionViewModel : INotifyPropertyChanged, IDisposable
                 if (peer is null) return nodeId.Length > 12 ? nodeId[..12] + "…" : nodeId;
                 return string.IsNullOrWhiteSpace(peer.DisplayName) ? nodeId[..Math.Min(10, nodeId.Length)] : peer.DisplayName!;
             }
-            string ResolveMemberIcon(string nodeId) =>
-                peers.FirstOrDefault(x => x.NodeId == nodeId)?.Icon ?? "🤖";   // 原始形态供 PeerIconView
             var sessions = await host.Store.GetSessionsAsync(_cts.Token);
             var peerDesired = sessions.Where(x => x.Kind == SessionKind.Peer).OrderByDescending(x => x.UpdatedAt).ToList();
             var groupDesired = sessions.Where(x => x.Kind == SessionKind.Group).OrderByDescending(x => x.UpdatedAt).ToList();
@@ -795,8 +798,8 @@ public sealed class A2ASessionViewModel : INotifyPropertyChanged, IDisposable
             foreach (var session in peerDesired)
             {
                 var existing = PeerSessions.FirstOrDefault(x => x.Session.SessionId == session.SessionId);
-                if (existing is not null) { existing.Update(session, ResolveMember, ResolveMemberIcon); continue; }
-                var item = new A2ASessionItem(session, selfId, ResolveMember, ResolveMemberIcon);
+                if (existing is not null) { existing.Update(session, ResolveMember, AvatarFor); continue; }
+                var item = new A2ASessionItem(session, selfId, ResolveMember, AvatarFor);
                 PeerSessions.Add(item);
                 if (!_knownSessionIds.Contains(session.SessionId))
                 {
@@ -807,8 +810,8 @@ public sealed class A2ASessionViewModel : INotifyPropertyChanged, IDisposable
             foreach (var session in groupDesired)
             {
                 var existing = GroupSessions.FirstOrDefault(x => x.Session.SessionId == session.SessionId);
-                if (existing is not null) { existing.Update(session, ResolveMember, ResolveMemberIcon); continue; }
-                var item = new A2ASessionItem(session, selfId, ResolveMember, ResolveMemberIcon);
+                if (existing is not null) { existing.Update(session, ResolveMember, AvatarFor); continue; }
+                var item = new A2ASessionItem(session, selfId, ResolveMember, AvatarFor);
                 GroupSessions.Add(item);
                 if (!_knownSessionIds.Contains(session.SessionId))
                 {
@@ -859,7 +862,11 @@ public sealed class A2ASessionViewModel : INotifyPropertyChanged, IDisposable
 
     public void Dispose()
     {
+        _controller.LocalLookChanged -= LocalAvatar.SetLook;
+        _controller.AutoTalkTrace -= OnTrace;
         _controller.Changed -= OnControllerChanged;
+        foreach (var avatar in _avatars.Values) avatar.Dispose();
+        _avatars.Clear();
         _cts.Cancel();
         _cts.Dispose();
     }

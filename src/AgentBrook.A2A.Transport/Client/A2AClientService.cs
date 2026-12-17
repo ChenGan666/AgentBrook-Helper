@@ -108,10 +108,13 @@ public sealed class A2AClientService
         return await GetProfileAsync(new Uri(endpoint), cancellationToken);
     }
 
-    public async Task<ProfileDto> GetProfileAsync(Uri endpoint, CancellationToken cancellationToken = default)
+    public async Task<ProfileDto> GetProfileAsync(Uri endpoint, CancellationToken cancellationToken = default,
+        string? cachedPortraitHash = null)
     {
-        var url = new Uri(endpoint, "/agentbrook/v1/profile");
-        var response = await _signedHttpClient.GetAsync(url, cancellationToken);
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(endpoint, "/agentbrook/v1/profile"));
+        if (cachedPortraitHash is { Length: 64 } && cachedPortraitHash.All(Uri.IsHexDigit))
+            request.Headers.Add(ProfileDto.CachedPortraitHeader, cachedPortraitHash);
+        using var response = await _signedHttpClient.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<ProfileDto>(cancellationToken))!;
     }

@@ -8,6 +8,7 @@ namespace AgentBrook.A2A.Transport.Protocol;
 
 public sealed class ProfileDto
 {
+    public const string CachedPortraitHeader = "X-AgentBrook-Portrait-SHA256";
     public string Schema { get; set; } = PeerProfile.Schema;
     public string? NodeId { get; set; }
     public string? DisplayName { get; set; }

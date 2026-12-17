@@ -50,7 +50,7 @@ xmlns:views="using:AgentBrook.Helper.Views"
             <StackPanel Spacing="3">
               <TextBlock x:Name="LocalHelperText" Text="本机 Helper" FontWeight="SemiBold" Foreground="{DynamicResource AbBrush.TextStrong}"/>
               <StackPanel Orientation="Horizontal" Spacing="6">
-                <views:PeerIconView Icon="{Binding LocalIcon}" Size="20" VerticalAlignment="Center"/>
+                <views:A2AAvatarView Look="{Binding LocalAvatar.Look}" Width="34" Height="34" VerticalAlignment="Center" IsHitTestVisible="False"/>
                 <TextBlock Text="{Binding DisplayName}" FontSize="20" HorizontalAlignment="Left" VerticalAlignment="Center"/>
               </StackPanel>
               <TextBlock Text="{Binding NodeId}" FontSize="10" Foreground="{DynamicResource AbBrush.TextFaintA2a}" TextTrimming="CharacterEllipsis"/>
@@ -63,7 +63,7 @@ xmlns:views="using:AgentBrook.Helper.Views"
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="1">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                      <views:PeerIconView Icon="{Binding Icon}" Size="16" VerticalAlignment="Center"/>
+                      <views:A2AAvatarView Look="{Binding Avatar.Look}" Portrait="{Binding Avatar.Portrait}" Width="25" Height="25" VerticalAlignment="Center" IsHitTestVisible="False"/>
                       <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource AbBrush.TextPeerName}" VerticalAlignment="Center"/>
                     </StackPanel>
                     <TextBlock Text="{Binding NodeIdShort}" FontSize="10" Foreground="{DynamicResource AbBrush.TextFaintBlue}" TextTrimming="CharacterEllipsis"/>
@@ -84,7 +84,7 @@ xmlns:views="using:AgentBrook.Helper.Views"
               <ListBox.ItemTemplate><DataTemplate x:DataType="local:A2ASessionItem">
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                    <views:PeerIconView Icon="{Binding Icon}" Size="16" VerticalAlignment="Center"/>
+                    <views:A2AAvatarView Look="{Binding Avatar.Look}" Portrait="{Binding Avatar.Portrait}" Width="25" Height="25" VerticalAlignment="Center" IsHitTestVisible="False"/>
                     <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource AbBrush.TextListItem}" VerticalAlignment="Center"/>
                   </StackPanel>
                   <Button Classes="icon-btn row-action-btn" Grid.Column="1" Tag="session-delete" ToolTip.Tip="删除会话" DataContext="{Binding}">
@@ -101,7 +101,7 @@ xmlns:views="using:AgentBrook.Helper.Views"
               <ListBox.ItemTemplate><DataTemplate x:DataType="local:A2ASessionItem">
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                    <views:PeerIconView Icon="{Binding Icon}" Size="16" VerticalAlignment="Center"/>
+                    <TextBlock Text="👥" FontSize="15" VerticalAlignment="Center"/>
                     <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource AbBrush.TextListItem}" VerticalAlignment="Center"/>
                   </StackPanel>
                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
@@ -145,12 +145,12 @@ xmlns:views="using:AgentBrook.Helper.Views"
           <ListBox.ItemTemplate><DataTemplate x:DataType="local:A2AEventItem">
             <Border Background="{DynamicResource AbBrush.BgCard}" CornerRadius="9" Padding="11,8" Margin="0,3">
               <Grid ColumnDefinitions="Auto,Auto,*" RowDefinitions="Auto,Auto,Auto">
-                <TextBlock Text="{Binding Time}" FontSize="11" Foreground="{DynamicResource AbBrush.TextFaintA2a}" Margin="0,0,10,0"/>
+                <TextBlock Text="{Binding Time}" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource AbBrush.TextFaintA2a}" Margin="0,0,10,0"/>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="0,0,10,0">
-                  <views:PeerIconView Icon="{Binding SenderIcon}" Size="16" VerticalAlignment="Center"/>
+                  <views:A2AAvatarView Look="{Binding Avatar.Look}" Portrait="{Binding Avatar.Portrait}" Width="22" Height="22" VerticalAlignment="Center" IsHitTestVisible="False"/>
                   <TextBlock Text="{Binding SenderName}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AbBrush.LinkTextSoft}" VerticalAlignment="Center"/>
                 </StackPanel>
-                <TextBlock Grid.Column="2" Text="{Binding Type}" FontSize="11" Foreground="{DynamicResource AbBrush.AccentTextSoft}"/>
+                <TextBlock Grid.Column="2" Text="{Binding Type}" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource AbBrush.AccentTextSoft}"/>
                 <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Text="{Binding Content}" TextWrapping="Wrap" Foreground="{DynamicResource AbBrush.TextBodyAlt}" Margin="0,5,0,0"/>
                 <!-- 附件芯片：文件传输事件显示，点击用系统默认程序打开本机文件 -->
                 <Button Grid.Row="2" Grid.ColumnSpan="3" Tag="event-attachment" Classes="quiet"
@@ -181,13 +181,13 @@ xmlns:views="using:AgentBrook.Helper.Views"
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="local:A2AMemberItem">
                     <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,2" ToolTip.Tip="{Binding NodeId}">
-                      <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                        <views:PeerIconView Icon="{Binding Icon}" Size="20" VerticalAlignment="Center"/>
-                        <StackPanel Spacing="1">
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" VerticalAlignment="Center">
+                        <views:A2AAvatarView Look="{Binding Avatar.Look}" Portrait="{Binding Avatar.Portrait}" Width="31" Height="31" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                        <StackPanel Grid.Column="1" Spacing="1">
                           <TextBlock Text="{Binding DisplayName}" Foreground="{DynamicResource AbBrush.TextPeerName}" TextTrimming="CharacterEllipsis"/>
                           <TextBlock Text="{Binding NodeIdShort}" FontSize="10" Foreground="{DynamicResource AbBrush.TextFaintBlue}" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
-                      </StackPanel>
+                      </Grid>
                       <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
                         <TextBlock Text="{Binding RoleText}" FontSize="10" Foreground="{DynamicResource AbBrush.AccentTextSoft}" HorizontalAlignment="Right"/>
                         <TextBlock Text="{Binding StateText}" FontSize="10" Foreground="{Binding StateBrush}" HorizontalAlignment="Right"/>
@@ -273,10 +273,11 @@ xmlns:views="using:AgentBrook.Helper.Views"
             </Style>
           </ListBox.Styles>
           <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="local:MentionItem">
+            <DataTemplate x:DataType="local:A2AMentionItem">
               <Panel>
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                  <views:PeerIconView Icon="{Binding Icon}" Size="16" VerticalAlignment="Center"/>
+                  <views:A2AAvatarView Look="{Binding Avatar.Look}" Portrait="{Binding Avatar.Portrait}" Width="24" Height="24" VerticalAlignment="Center" IsHitTestVisible="False" IsVisible="{Binding !IsAll}"/>
+                  <TextBlock Text="📣" IsVisible="{Binding IsAll}" VerticalAlignment="Center"/>
                   <TextBlock Text="{Binding Display}" FontSize="13" Foreground="{DynamicResource AbBrush.TextMain}" VerticalAlignment="Center"/>
                 </StackPanel>
                 <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{DynamicResource AbBrush.TextTertiary}"

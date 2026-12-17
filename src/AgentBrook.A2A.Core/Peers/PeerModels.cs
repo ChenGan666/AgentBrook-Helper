@@ -46,8 +46,12 @@ public sealed class PeerNode
     public List<string> Endpoints { get; set; } = new();
 }
 
-// Stable catalog IDs only. Never resolve a path or an image from the network.
-public sealed record PeerMascot(int V, int Body, int Hat, int Coat);
+// Stable catalog IDs with an optional portrait fingerprint. No paths or URLs.
+public sealed record PeerMascot(int V, int Body, int Hat, int Coat)
+{
+    // Profile.Icon carries the optional PNG. Heartbeats carry its digest only.
+    public string? PortraitHash { get; init; }
+}
 
 public sealed class PeerProfile
 {

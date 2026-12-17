@@ -60,7 +60,7 @@ public partial class BubbleWindow
     {
         _motionDelay.Stop();
         var enabled = _appearance.Enabled;
-        App.A2A.Controller.PublishMascot(enabled && _appearance.Share ? _appearance.Look : null);
+        App.A2A.Controller.PublishMascot(enabled ? _appearance.Look : null, _appearance.Share);
         StopGearSpin();
         _lastVisualState = null;
         _mascot.IsVisible = enabled;

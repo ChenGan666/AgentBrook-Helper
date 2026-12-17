@@ -153,7 +153,7 @@ public sealed class A2AExtensionController : IAsyncDisposable
             var host = await Task.Run(() => new A2AHost(options), cancellationToken);
             _host = host;
             host.ProfileProvider = GetProfile;
-            host.Presence.MascotProvider = () => _publishedMascot;
+            host.Presence.MascotProvider = () => _publishedMascot.Mascot;
             // 收到对端普通消息 → 隔离 Agent 自动处理并回传（可在配置中关闭）。
             host.PeerMessageReceived += args =>
             {
@@ -411,17 +411,26 @@ public sealed class A2AExtensionController : IAsyncDisposable
     }
 
     // UI publishes only applied outfits. No navigation or controls on networking threads.
-    private volatile PeerMascot _publishedMascot = new(1, 0, 0, 0);
+    private volatile MascotPortrait _publishedMascot = MascotPortrait.Hidden;
 
-    internal void PublishMascot(MascotLab.Outfit? look)
+    internal MascotLab.Outfit LocalLook { get; private set; } = MascotLab.Wardrobe.Preset(0);
+    internal event Action<MascotLab.Outfit>? LocalLookChanged;
+
+    internal void PublishMascot(MascotLab.Outfit? local, bool share)
     {
-        _publishedMascot = look is not null && MascotLab.Wardrobe.Valid(look)
-            ? new PeerMascot(1, look.Body, look.Hat, look.Coat)
-            : new PeerMascot(1, 0, 0, 0);
+        var next = local is not null && MascotLab.Wardrobe.Valid(local) ? local : MascotLab.Wardrobe.Preset(0);
+        if (local is null || !share)
+            _publishedMascot = MascotPortrait.Hidden;
+        else if (LocalLook != next || _publishedMascot.Png is null)
+            _publishedMascot = MascotPortrait.Create(next);
+        if (LocalLook == next) return;
+        LocalLook = next;
+        LocalLookChanged?.Invoke(next);
     }
 
     public PeerProfile GetProfile()
     {
+        var published = _publishedMascot;
         var models = _assistant.Ready && !string.IsNullOrWhiteSpace(_assistant.Agent!.CurrentModel)
             ? new List<ModelCapability> { new() { Id = _assistant.Agent.CurrentModel, Modalities = ["text"], Roles = ["assistant"] } }
             : new List<ModelCapability>();
@@ -431,8 +440,8 @@ public sealed class A2AExtensionController : IAsyncDisposable
         {
             NodeId = NodeId,
             DisplayName = string.IsNullOrWhiteSpace(Config.DisplayName) ? AssistantIdentity.Current : Config.DisplayName,
-            Mascot = _publishedMascot,
-            Icon = Views.PeerIconCodec.ToWire(Config.Icon),   // img: → data-URL
+            Mascot = published.Mascot,
+            Icon = published.Png ?? Views.PeerIconCodec.ToWire(Config.Icon),
             AgentVersion = "Helper 3.0",
             Platform = Environment.OSVersion.ToString(),
             Models = models,
@@ -993,7 +1002,7 @@ public sealed class A2AExtensionController : IAsyncDisposable
                         DateTimeOffset.UtcNow - lastFetch > TimeSpan.FromSeconds(30))
                     {
                         _profileFetchAt[peer.NodeId] = DateTimeOffset.UtcNow;
-                        var profile = await host.Client.GetProfileAsync(new Uri(endpoint), cancellationToken);
+                        var profile = await host.Client.GetProfileAsync(new Uri(endpoint), cancellationToken, MascotPortrait.CacheKey(peer.Icon));
                         if (profile.NodeId != peer.NodeId) throw new InvalidDataException("Profile node mismatch.");
                         if (!string.IsNullOrWhiteSpace(profile.DisplayName)) peer.DisplayName = profile.DisplayName;
                         if (!string.IsNullOrWhiteSpace(profile.Icon)) peer.Icon = profile.Icon;
@@ -1072,7 +1081,7 @@ public sealed class A2AExtensionController : IAsyncDisposable
             var peer = await host.Store.GetPeerAsync(nodeId, cancellationToken);
             var endpoint = peer?.Endpoints.FirstOrDefault(IsUsableEndpoint);
             if (peer is null || endpoint is null) return;
-            var profile = await host.Client.GetProfileAsync(new Uri(endpoint), cancellationToken);
+            var profile = await host.Client.GetProfileAsync(new Uri(endpoint), cancellationToken, MascotPortrait.CacheKey(peer.Icon));
             if (profile.NodeId != peer.NodeId) return;
             if (!string.IsNullOrWhiteSpace(profile.DisplayName)) peer.DisplayName = profile.DisplayName;
             if (!string.IsNullOrWhiteSpace(profile.Icon)) peer.Icon = profile.Icon;

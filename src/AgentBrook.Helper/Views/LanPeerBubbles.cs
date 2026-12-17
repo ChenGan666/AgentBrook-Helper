@@ -56,13 +56,14 @@ internal static class LanPeerBubbleOptions
 /// <summary>伙伴气泡展示模型（以 NodeId 为唯一标识）。</summary>
 internal sealed record LanPeerInfo(string NodeId, string DisplayName, Outfit Look, string Status)
 {
-    // Read only catalog IDs. Never deserialize an avatar image for a desktop peer.
+    internal MascotPortrait? Portrait { get; init; }
+
     private sealed record CachedProfile(string? NodeId, PeerMascot? Mascot);
 
-    internal static Outfit ResolveLook(PeerNode peer, PresenceSnapshot? presence)
+    internal static PeerMascot? ResolveMascot(PeerNode peer, PresenceSnapshot? presence)
     {
         var value = presence?.Mascot;
-        if (presence is null && peer.ProfileJson is { Length: > 0 } json)
+        if (value is null && peer.ProfileJson is { Length: > 0 } json)
         {
             try
             {
@@ -71,6 +72,11 @@ internal sealed record LanPeerInfo(string NodeId, string DisplayName, Outfit Loo
             }
             catch (JsonException) { /* Ignore a damaged cache entry for this peer. */ }
         }
+        return value;
+    }
+
+    internal static Outfit ResolveLook(PeerMascot? value)
+    {
         if (value is not { V: 1 }) return Wardrobe.Preset(0);
         return new Outfit(value.Body is >= 0 and < 5 ? value.Body : 0,
             value.Hat is >= 0 and < Wardrobe.Count ? value.Hat : 0,
@@ -209,7 +215,11 @@ internal sealed class LanPeerSource : IDisposable
             var name = string.IsNullOrWhiteSpace(peer.DisplayName)
                 ? peer.NodeId[..Math.Min(10, peer.NodeId.Length)]
                 : peer.DisplayName!;
-            result.Add(new LanPeerInfo(peer.NodeId, name, LanPeerInfo.ResolveLook(peer, presence), StatusText(presence)));
+            var mascot = LanPeerInfo.ResolveMascot(peer, presence);
+            result.Add(new LanPeerInfo(peer.NodeId, name, LanPeerInfo.ResolveLook(mascot), StatusText(presence))
+            {
+                Portrait = MascotPortrait.FromPeer(peer, mascot)
+            });
         }
 
         return result;
@@ -349,8 +359,8 @@ internal sealed class LanPeerAvatar : Border
 
     private readonly ScaleTransform _scale = new();
     private readonly TextBlock? _text;
-    private readonly MascotView? _mascot;
-    private Outfit? _look;
+    private readonly A2AAvatarView? _mascot;
+    private readonly A2AAvatar _avatar = new();
     private PointerPressedEventArgs? _press;
     private Point _pressPoint;
     private bool _pressed;
@@ -394,8 +404,7 @@ internal sealed class LanPeerAvatar : Border
         }
         else
         {
-            Child = _mascot = new MascotView();
-            _mascot.Apply(Wardrobe.Preset(0), ActivityMode.Idle, true);
+            Child = _mascot = new A2AAvatarView { Margin = new Thickness(5) };
         }
 
         PointerEntered += (_, _) =>
@@ -432,13 +441,20 @@ internal sealed class LanPeerAvatar : Border
     /// <summary>就地更新资料（名称/图标/状态），不重建控件。</summary>
     public void Update(LanPeerInfo info)
     {
-        if (_look != info.Look)
+        if (_mascot is not null)
         {
-            _look = info.Look;
-            _mascot?.Apply(info.Look, ActivityMode.Idle, true);
+            _avatar.Update(info.Look, info.Portrait);
+            _mascot.Look = info.Look;
+            _mascot.Portrait = _avatar.Portrait;
         }
         _tip = $"{info.DisplayName} · {info.Status}";
         ApplyTip();
+    }
+
+    internal void ReleasePortrait()
+    {
+        if (_mascot is not null) _mascot.Portrait = null;
+        _avatar.Dispose();
     }
 
     public void SetMoreCount(int count)
@@ -962,6 +978,7 @@ internal sealed class LanPeerBubbleController : IDisposable
                 item.Clicked -= OnAvatarClicked;
                 item.DragRequested -= OnAvatarDragRequested;
                 _layer.Children.Remove(item);
+                item.ReleasePortrait();
                 _leaving.RemoveAt(i);
             }
         }
@@ -997,6 +1014,7 @@ internal sealed class LanPeerBubbleController : IDisposable
         _source.Dispose();
         foreach (var item in AllItems().ToList())
         {
+            item.ReleasePortrait();
             item.Clicked -= OnAvatarClicked;
             item.DragRequested -= OnAvatarDragRequested;
         }

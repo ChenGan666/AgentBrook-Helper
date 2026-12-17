@@ -15,6 +15,11 @@ using System.Diagnostics;
 
 namespace AgentBrook.Helper.Windows;
 
+public sealed record A2AMentionItem(string Display, string StatusText, A2AAvatar? Avatar)
+{
+    public bool IsAll => Avatar is null;
+}
+
 public partial class A2ASessionWindow : Window
 {
     private readonly A2ASessionViewModel _viewModel;
@@ -464,16 +469,16 @@ public partial class A2ASessionWindow : Window
             return;
         }
         var filter = text[(start + 1)..caret];
-        var items = new List<MentionItem>();
+        var items = new List<A2AMentionItem>();
         if (filter.Length == 0 || "全部".StartsWith(filter, StringComparison.OrdinalIgnoreCase))
         {
-            items.Add(new MentionItem("@全部", "@全部", "📣", MentionItemKind.All, Online: true, "全群应答"));
+            items.Add(new A2AMentionItem("@全部", "全群应答", null));
         }
-        foreach (var (_, name, icon) in _viewModel.GetGroupMemberList(_viewModel.SelectedSession))
+        foreach (var (name, avatar) in _viewModel.GetGroupMemberList(_viewModel.SelectedSession))
         {
             if (name.Contains(filter, StringComparison.OrdinalIgnoreCase))
             {
-                items.Add(new MentionItem($"@{name}", $"@{name}", icon, MentionItemKind.Group, Online: true, "成员"));
+                items.Add(new A2AMentionItem($"@{name}", "成员", avatar));
             }
         }
         if (items.Count == 0)
@@ -523,13 +528,13 @@ public partial class A2ASessionWindow : Window
     /// <summary>选中项写回发送框：替换活跃 @ 记号段为「@名称 」，光标落在其后，弹层收起。</summary>
     private void AcceptMention()
     {
-        if (_sendBox is null || _mentionList?.SelectedItem is not MentionItem item || _mentionStart < 0)
+        if (_sendBox is null || _mentionList?.SelectedItem is not A2AMentionItem item || _mentionStart < 0)
         {
             return;
         }
         var text = _sendBox.Text ?? "";
         var caret = Math.Min(_sendBox.CaretIndex, text.Length);
-        var head = text[.._mentionStart] + item.InsertText + " ";
+        var head = text[.._mentionStart] + item.Display + " ";
         var tail = text[caret..];
         _suppressMentionUpdate = true;
         try
@@ -565,9 +570,9 @@ public partial class A2ASessionWindow : Window
         {
             el = el.GetVisualParent();
         }
-        if (el is ListBoxItem { DataContext: MentionItem item })
+        if (el is ListBoxItem { DataContext: A2AMentionItem item })
         {
-            if (_mentionList.SelectedItem != item)
+            if (!ReferenceEquals(_mentionList.SelectedItem, item))
             {
                 _mentionList.SelectedItem = item;
             }

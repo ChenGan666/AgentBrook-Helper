@@ -85,7 +85,7 @@ Settings → Basic → Wardrobe (or right-click the bubble → "Wardrobe") lets 
 
 "Apply droplet" turns the desktop bubble into the droplet assistant right away: it has dedicated poses and faces while thinking, calling tools, waiting for your approval or answer, and listening to your voice — and it keeps the same left/right/top edge docking and hover slide-out as the classic bubble. "Use classic bubble" switches back and keeps your outfit for next time; the current choice is saved to `bubble-mascot-v1.json` in the workspace and restored on the next launch. A first launch with no such file picks a random preset from 1–15 and saves it; afterwards your choice is kept — including the plain white droplet, Still mode or the classic bubble — and a damaged preference file falls back to the original. Applying waits for an active recording to finish. Available in Simplified Chinese, English and Bahasa Indonesia, in both dark and light themes; all droplet artwork ships with the app — nothing to download.
 
-The "Show outfit to paired peers" switch (on by default) decides whether your applied outfit is shared with helpers on your LAN: trying things on never leaves the machine, and nothing is published until you press "Apply droplet"; with sharing off or the classic bubble active, peers see the original droplet.
+The "Show outfit to paired peers" switch (on by default) decides whether your applied outfit is shared with helpers on your LAN: trying things on never leaves the machine, and nothing is published until you press "Apply droplet". Applying also composes the body, coat, eyes and hat into a 128×128 transparent PNG stored at `a2a/mascot.png` in the workspace, synced through the existing authenticated profile endpoint. Receivers send an `X-AgentBrook-Portrait-SHA256` digest on later requests, so an unchanged image is omitted while other profile data still refreshes; heartbeats carry only outfit IDs and the digest. With sharing off or the classic bubble active, peers see the original droplet; older peers still fall back to layer IDs.
 
 ### Crash recovery: if it crashes, you still learn why
 
@@ -219,7 +219,7 @@ The network does more than chat. **File transfers** are chunked, SHA-256 verifie
 
 A built-in business scenario shows the pattern: Helpers acting for different departments file daily sales reports with signed, idempotent, de-duplicated submissions, aggregated by a coordinator.
 
-Paired Helpers that are online on your LAN also perch under the main bubble as small droplets of their own — up to three when collapsed, then a +N badge; rest the pointer on one for about 160 ms to fan them out into rings, and move away to tuck them back. Hover to see the name and work state (online, away, busy, waiting for user…), and click one to jump straight to your session with that Helper; they hide along with the main droplet when it docks. Each paired peer wears the outfit they picked in the Wardrobe, synced through the existing profile and heartbeat (only catalog IDs travel — no images, paths or animation frames) — peers see the original droplet when sharing is off. Icons are still not limited to emoji for identity: pick a custom image in Settings → General and crop it in the built-in avatar maker (drag to position, slider to zoom, 64×64 export) — your icon travels with your messages and remains in use for pairing and sessions.
+Paired Helpers that are online on your LAN also perch under the main bubble as small droplets of their own — up to three when collapsed, then a +N badge; rest the pointer on one for about 160 ms to fan them out into rings, and move away to tuck them back. Hover to see the name and work state (online, away, busy, waiting for user…), and click one to jump straight to your session with that Helper; they hide along with the main droplet when it docks. Each paired peer wears the outfit they picked in the Wardrobe: the desktop prefers the 128×128 portrait PNG the peer publishes (see Wardrobe), falls back to local layered artwork by outfit IDs until that image arrives, and shows the default droplet when sharing is off or the peer is unpaired. The same droplet portraits run through the A2A workspace: the local card, peer list, private-chat list, message senders, right-hand members and group @ candidates all show current outfits and tell same-name peers apart by NodeId; already-loaded history updates as outfits change without rewriting session events, and groups, @all and event-type icons stay as they are. Icons are still not limited to emoji for identity: pick a custom image in Settings → General and crop it in the built-in avatar maker (drag to position, slider to zoom, 64×64 export) — your icon travels with your messages and remains in use for pairing and sessions.
 
 ### Token cards: 24-hour trial, pay-as-you-go top-ups
 
@@ -374,6 +374,7 @@ Runtime state is generated automatically and stays out of version control:
 | `workspace/memory/archive/` | Automatic backups taken before `memory_write` overwrites a memory file (latest 20 per file) |
 | `workspace/settings.json` | Assistant name, bubble icon, language, custom prompt, interface theme |
 | `workspace/bubble-mascot-v1.json` | Desktop bubble wardrobe appearance (whether the droplet is active, body/hat/coat indices, still mode and whether to share the outfit with paired peers; a random preset is picked and saved on first launch) |
+| `workspace/a2a/mascot.png` | 128×128 transparent droplet portrait composed from the local outfit (synced to paired peers via the profile endpoint; not published while sharing is off or the classic bubble is active) |
 | `workspace/im/config.json` | IM channels and authorization mode (`InteractionMode`: `chat` default / `auto` auto-approve) |
 | `workspace/memory/`, `skills/`, `attachments/`, `projects/` | Memory, skills, attachments, team projects (`projects/<date>-<id>/` holds `workers/<name>/` with its own memory and `session.json`, plus `shared/`, `messages/` bus and `audit.log`) |
 
@@ -463,7 +464,8 @@ AgentBrook-Helper/
         ├── Views/                   ← conversation controls: MarkdownView (hand-written renderer),
         │                              MediaBlock, InteractionCard, ArtifactPanel (per-turn deliverables),
         │                              PeerIconView (emoji/image icons), LanPeerBubbles (peer droplet bubbles and layout),
-        │                              MascotView / MascotPalette (droplet renderer and outfit palette)
+        │                              MascotView / MascotPalette (droplet renderer and outfit palette),
+        │                              MascotPortrait / A2AAvatarView (workspace droplet avatars and PNG composition)
         ├── Assets/Mascot/           ← layered droplet PNG artwork (body / hat / coat / eyes)
         ├── Support/                 ← trilingual I18n, ModelCatalog, AutoStart, UiPrefs,
         │                              ClientFingerprint (trial-card anti-duplicate), NotifySound

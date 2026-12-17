@@ -16,7 +16,7 @@ public record Outfit(int Body = 0, int Hat = 1, int Coat = 1);
 public sealed class MascotView : Control
 {
     static readonly Dictionary<string, Bitmap> Images = new();
-    static Bitmap Get(string key)
+    internal static Bitmap Get(string key)
     {
         if (Images.TryGetValue(key, out var cached)) return cached;
         using var stream = AssetLoader.Open(new Uri($"avares://{typeof(MascotView).Assembly.GetName().Name}/Assets/Mascot/{key}.png"));
