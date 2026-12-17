@@ -322,7 +322,8 @@ public partial class BubbleWindow
     {
         _voiceVisualActive = true;
         StopGearSpin();
-        SetLook("Icon.Mic", ThemeToken.RedRecording, ThemeToken.BubbleRecTop, ThemeToken.RedRecordingDark, ring: true);
+        if (_appearance.Enabled) UpdateMascot();
+        else SetLook("Icon.Mic", ThemeToken.RedRecording, ThemeToken.BubbleRecTop, ThemeToken.RedRecordingDark, ring: true);
         VoiceWaveStart();
         _voiceRecordingToastClose?.Invoke();
         _voiceRecordingToastClose = ShowToast(toastText, ThemeToken.RedRecording, null);
@@ -334,7 +335,12 @@ public partial class BubbleWindow
         VoiceWaveStop();
         _voiceRecordingToastClose?.Invoke();
         _voiceRecordingToastClose = null;
-        if (_lastVisualState is { } state)
+        if (_appearance.Enabled)
+        {
+            UpdateMascot();
+            UpdateWindowLayoutMode();
+        }
+        else if (_lastVisualState is { } state)
         {
             SetState(state, null);
         }

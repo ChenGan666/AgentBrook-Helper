@@ -79,6 +79,12 @@ AgentBrook Helper 住在你屏幕角落的一个小气泡里。你用平时说�
 |:---:|:---:|
 | <img src="assets/bubble-multi.png" alt="气泡周围显示正在干活的两个 AI 助手图标" width="200"> | <img src="assets/bubble-peers.png" alt="空闲时的气泡，下方挂着已连接的同事头像" width="200"> |
 
+### 试衣间：把桌面气泡换成会换装的水滴助手
+
+设置 → 基础设置 → 试衣间（或右键气泡 →「试衣间」）给桌面气泡换一套装扮：4 套整套搭配（原初 / 画家 / 雨天 / 魔法师），也可自由选 5 种身体颜色、4 种帽子和 4 种衣服，点预览大图还能让它打个招呼；「静止模式」可暂停动画。试穿只影响预览——切到别的设置页再回来草稿还在，关掉设置就丢弃未应用的改动。
+
+点「应用水滴」桌面气泡立即变成水滴助手：思考、调用工具、等你批准或回答、语音监听都有对应的动作和表情，左右上贴边吸附和悬停滑出照旧。想换回来点「恢复经典气泡」，搭配会留着下次使用；当前选择自动保存在工作区 `bubble-mascot-v1.json`，重启后自动恢复。录音期间会等你录完再切换。界面支持简体中文、English 和 Bahasa Indonesia，深色/浅色主题都适配；水滴素材随应用内置，无需下载。
+
 ### 崩溃恢复：崩了也知道原因
 
 Helper 意外崩溃时会在工作区 `crash/` 留下崩溃现场（异常与堆栈、崩溃前日志、系统崩溃报告）；下次启动自动分析原因，并在气泡上提示「上次运行发生崩溃：……。是否自动修复？」。点「自动修复」会打开对话窗，把原因与报告交给主助手去检查环境与配置并尽量修复；点「忽略」则不再打扰。崩溃报告会先脱敏（隐藏 API Key、令牌与本机用户目录路径）再自动提交反馈，上报失败会在下次启动补报。只有检测到真实崩溃证据时才提示——强制结束、重启或升级退出不会误弹。
@@ -156,6 +162,8 @@ Helper 意外崩溃时会在工作区 `crash/` 留下崩溃现场（异常与堆
 它也不会陷入空转：单回合最多续跑 3 次；同一段收尾文字原样重复（模型没有进展）不再续跑；反问你的问题、明确说了"已完成／已就绪／请把…"、以及给你建议的收尾，都不会被误判。续跑指令只进模型上下文，不写进会话记录——回放、导出、IM 投影里都不会出现假的用户消息。
 
 门卫前面多了一道**语义复核**：正则判出"像计划句"的收尾时，先让模型用一句话确认到底做完没有——真做完的就不再续跑，没做完的才接着干。复核有 5 秒上限，超时或出错时按正则的结论处理。可在 appsettings 的 `Agent:AutoContinueMode` 里调整：`smart`（默认，做复核）/ `on`（只用正则）/ `off`（关闭自动续跑）。
+
+长任务也不会再被单次请求的工具轮次上限截断：当一次模型调用用完底层框架的工具调用轮次（默认 40 轮）时，最后一批没来得及执行的工具调用不会留在历史里反复触发 400 错误——它们会被自动清理并提示模型从中断处继续，每个回合最多自动续跑 10 次（约 400 次工具调用）。会话历史中因中断、取消或轮次上限留下的未配对工具调用/结果，也会在每轮开始、加载旧会话与恢复存档时自动修复；子 Agent 执行循环同样生效。
 
 ### 上下文按需加载
 
@@ -303,7 +311,7 @@ cd src/AgentBrook.Agent && dotnet run
 | 呼吸蓝 | 空闲 |
 | 齿轮自转 | 思考 / 干活中 |
 | 琥珀色 | 等你批准或回答（自动弹窗） |
-| 右键 | 打开对话 / 切换模型 / 设置 / 退出 |
+| 右键 | 打开对话 / 切换模型 / 试衣间 / 设置 / 退出 |
 
 | 对话窗 | 操作 |
 |---|---|
@@ -363,6 +371,7 @@ cd src/AgentBrook.Agent && dotnet run
 | `workspace/.ctx-archive/` | 存档：历史里两个用户回合之前的工具结果会折叠成带路径的占位符，压缩时裁掉的早期对话原文也存这里（按会话分目录，`read_file` 可取回；会话删除时一并清理） |
 | `workspace/memory/archive/` | `memory_write` 覆写记忆文件前的自动备份（每个文件保留最近 20 份） |
 | `workspace/settings.json` | 助手名字、气泡图标、语言、默认提示词、界面主题 |
+| `workspace/bubble-mascot-v1.json` | 桌面气泡的试衣间外观（是否启用水滴、身体/帽子/衣服索引与静止模式；设置 → 试衣间保存） |
 | `workspace/im/config.json` | IM 通道配置与授权方式（`InteractionMode`：`chat` 默认 / `auto` 自动放行） |
 | `workspace/memory/`、`skills/`、`attachments/`、`projects/` | 记忆、技能、附件、团队项目（`projects/<日期>-<id>/` 下为各成员 `workers/<名字>/`（含独立记忆与 `session.json`）、`shared/`、`messages/` 消息总线与 `audit.log`） |
 
@@ -415,7 +424,7 @@ AgentBrook-Helper/
     │   ├── IBrookInteraction.cs     ← HITL 抽象（审批 / ask_user）
     │   ├── Infrastructure/          ← 工作区沙箱、AgentFactory、ProviderSettings、
     │   │                              产物采集器、工作区临时目录清扫、长输出截断与流式捕获、
-    │   │                              工作区占用统计
+    │   │                              工作区占用统计、未配对工具调用修复（ToolCallHistoryRepair）
     │   ├── Memory/  Skills/  Tools/  Team/  Mcp/  Configuration/
     ├── AgentBrook.Agent/            ← 控制台宿主（REPL）
     ├── AgentBrook.A2A.Core/         ← A2A 协议内核：Peer/Group 会话、事件账本、节点身份
@@ -442,14 +451,16 @@ AgentBrook-Helper/
         ├── Core/Voice/              ← 语音管线：MicRecorder（AVAudioEngine/WASAPI 采集）、
         │                              VoiceInput（门卫/转写/草稿合并）、AudioFrontend、AsrService
         ├── Windows/                 ← 全部窗口：BubbleWindow（按职责拆多个 partial：磁吸/命中/
-        │                              轨道/伙伴环/插件/定位/Toast/视觉/语音输入）、MainWindow（聊天流/
+        │                              轨道/伙伴环/插件/定位/Toast/视觉/语音输入/水滴外观）、MainWindow（聊天流/
         │                              @ 提记/审批卡片/按住说话）、ModelSettingsWindow、
-        │                              SettingsWindow（设置，含「工作区占用」页）、OnboardingWindow、
+        │                              SettingsWindow（设置，含「工作区占用」「试衣间」页）、OnboardingWindow、
         │                              A2ASessionWindow（A2A 会话中心）、AvatarMakerWindow（头像制作）、
         │                              WindowBase
         ├── Views/                   ← 对话流控件：MarkdownView（自研渲染器）、MediaBlock、
         │                              InteractionCard、ArtifactPanel（任务产物卡）、
-        │                              PeerIconView（emoji/图片图标）、LanPeerBubbles
+        │                              PeerIconView（emoji/图片图标）、LanPeerBubbles、
+        │                              MascotView / MascotPalette（水滴助手绘制与装扮配色）
+        ├── Assets/Mascot/           ← 水滴助手分层 PNG 素材（身体 / 帽子 / 衣服 / 眼睛）
         ├── Support/                 ← 三语 I18n、ModelCatalog、AutoStart、UiPrefs、
         │                              ClientFingerprint（试用卡防重复）、NotifySound
         ├── Environment/             ← 环境检测与一键修复

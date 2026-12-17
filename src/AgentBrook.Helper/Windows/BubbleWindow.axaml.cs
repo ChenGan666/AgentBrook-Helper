@@ -191,15 +191,18 @@ public partial class BubbleWindow : Window
             };
             exitItem.Click += (_, _) => _controller.Shutdown();
 
+            var appearance = new MenuItem { Header = I18n.T("wardrobe.title") };
+            appearance.Click += (_, _) => SettingsWindow.ShowSingle().OpenWardrobe();
             var menu = new ContextMenu
             {
-                Items = { openItem, modelItem, settingsItem, new Separator(), exitItem },
+                Items = { openItem, modelItem, appearance, settingsItem, new Separator(), exitItem },
             };
             menu.Open(this);
             e.Handled = true;
         };
 
         InitStartupGate();   // 初始化等待环订阅 + 交互门卫状态（见 BubbleWindow.Init.cs）
+        InitMascot();
         InitFeed();          // 处理过程滚动卡（见 BubbleWindow.Feed.cs）
     }
 

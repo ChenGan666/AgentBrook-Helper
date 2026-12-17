@@ -33,6 +33,7 @@
   <ItemGroup>
     <!-- 窗口图标（axaml 里以 avares:// 引用） -->
     <AvaloniaResource Include="Assets/app-icon.png" />
+    <AvaloniaResource Include="Assets/Mascot/*.png" />
   </ItemGroup>
 
   <ItemGroup>

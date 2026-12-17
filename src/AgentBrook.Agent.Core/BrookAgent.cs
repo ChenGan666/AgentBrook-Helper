@@ -491,6 +491,8 @@ public sealed class BrookAgent : IAsyncDisposable
             session = currentSnapshot is null
                 ? await agent.CreateSessionAsync()
                 : await agent.DeserializeSessionAsync(JsonDocument.Parse(currentSnapshot).RootElement);
+            SanitizeOrphanApprovals(session);
+            Infrastructure.ToolCallHistoryRepair.Repair(session);
         }
         else
         {
@@ -721,6 +723,8 @@ public sealed class BrookAgent : IAsyncDisposable
         string.Equals(_config.Agent.AutoContinueMode, "smart", StringComparison.OrdinalIgnoreCase);
 
     private int _autoContinues;          // 本回合已自动续跑次数（回合开始归零）
+    private int _toolLimitContinues;     // 本回合因单次请求工具调用轮次达到上限而续跑的次数（回合开始归零）
+    private const int MaxToolLimitContinues = 10;   // 每次续跑重置 MAF 的 40 轮上限（约 400 次工具调用/回合）
     private string _autoContinueFrom = "";   // 上一次触发续跑的收尾文字（原地重复=无进展，不再续跑）
     private bool _todoTouchedThisTurn;   // 本回合是否动过任务清单（清单跨会话常驻，只有本回合自建的计划才可作收尾依据）
     private TodoTools? _todoTools;       // 模型的任务清单（收尾时查未完成项，CreateAsync 回填）
@@ -1537,6 +1541,7 @@ public sealed class BrookAgent : IAsyncDisposable
         _turnCts = new CancellationTokenSource();
         _turnInProgress = true;
         _autoContinues = 0;   // 收尾门卫计数：本回合的自动续跑额度
+        _toolLimitContinues = 0;
         _autoContinueFrom = "";
         _todoTouchedThisTurn = false;
         try
@@ -1584,6 +1589,11 @@ public sealed class BrookAgent : IAsyncDisposable
         }
 
         SanitizeOrphanApprovals(_session);   // 上回合中断可能留下孤儿审批请求，先清理
+        var repairedHistory = Infrastructure.ToolCallHistoryRepair.Repair(_session);
+        if (repairedHistory > 0)
+        {
+            Console.Error.WriteLine($"[turn] 🩹 已修复会话历史中未配对的工具调用：{repairedHistory} 处");
+        }
         DedupeMediaContextNotes(_session);   // 多模态上下文注记每轮重发：清掉旧副本，历史里只留本回合最新一条
         var compacted = await AutoCompactContextAsync(ct); // 历史超阈值时自动压缩：早期对话转前情摘要，防上下文溢出
         if (compacted.RemovedMessages > 0)
@@ -1603,9 +1613,16 @@ public sealed class BrookAgent : IAsyncDisposable
 
         while (true)
         {
+            // 上一轮若因单次请求工具轮次上限把未执行的 functionCall 退回并写进历史（或用户中断残留），
+            // 先修掉未配对的调用，否则下一次请求会被接口以 400 拒绝（重试也永远失败）
+            if (Infrastructure.ToolCallHistoryRepair.Repair(_session) > 0)
+            {
+                Console.Error.WriteLine("[turn] 🩹 已清理未执行的工具调用，准备继续");
+            }
             await AutoCompactContextAsync(ct);   // 审批续跑等多轮流程中每轮都保持预算内
             var approvals = new List<ToolApprovalRequestContent>();
             var roundUpdates = new List<Microsoft.Agents.AI.AgentResponseUpdate>();
+            var seenCalls = new List<FunctionCallContent>();
 
             List<ChatMessage> outgoing = mediaContext is null ? new List<ChatMessage> { userMessage } : new List<ChatMessage> { mediaContext, userMessage };
             var updates = _agent.RunStreamingAsync(followUp ?? outgoing, _session, BuildRunOptions());
@@ -1629,6 +1646,7 @@ public sealed class BrookAgent : IAsyncDisposable
                 {
                     if (content is FunctionCallContent call)
                     {
+                        seenCalls.Add(call);
                         // 工具调用 = 本轮叙述结束：MAF 在同一个流里自动执行工具并继续下一轮模型调用，
                         // 中间的过渡叙述（"我先查一下…"）不算最终回答，也不该在主窗口累积显示——
                         // 重置后 TurnAnswer 只保留最新一轮文本（与右侧气泡过程行一致）
@@ -1687,39 +1705,79 @@ public sealed class BrookAgent : IAsyncDisposable
                 }
             }
 
+            // 单次请求内工具调用轮次达到底层 FunctionInvokingChatClient 上限（默认 40）时，
+            // MAF 会把最后一批未执行的 FunctionCallContent 原样退回（InformationalOnly=false）：
+            // 它没有执行，历史里也没有对应的 tool 结果；不能带着它保存/续跑（否则下一次请求必 400）。
+            var approvalCallIds = approvals
+                .Select(a => (a.ToolCall as FunctionCallContent)?.CallId)
+                .Where(id => !string.IsNullOrEmpty(id))
+                .ToHashSet(StringComparer.Ordinal);
+            var pendingCalls = seenCalls
+                .Where(c => !c.InformationalOnly && !approvalCallIds.Contains(c.CallId ?? ""))
+                .ToList();
+            if (pendingCalls.Count > 0)
+            {
+                Console.Error.WriteLine($"[turn] ⚠ 单次请求工具调用达到上限，{pendingCalls.Count} 个未执行：" +
+                    string.Join("、", pendingCalls.Select(c => c.Name)));
+                foreach (var pending in pendingCalls)
+                {
+                    yield return new BrookEvent.ToolCompleted(pending.Name, "未执行（达到单次请求工具上限，正在继续）");
+                }
+            }
+
             Console.Error.WriteLine($"[turn] 轮次完成：审批 {approvals.Count} 项，回答累计 {TurnAnswer.Length} 字符");
             // 插队消息：无待审批且无可插队时回合结束；有插队则并入下轮调用（Agent 自行判断关联）
             var steering = DrainSteering();
             List<ChatMessage>? nextRound = steering;
             if (approvals.Count == 0 && steering is null)
             {
-                // 收尾门卫：回合结束 ≠ 任务完成。空回答 / 任务清单仍有未完成项 / 收尾只是"准备做某事"
-                // 这三种情况自动续跑（上限 MaxAutoContinues），不再让用户手动发"继续"。
-                // 同一段收尾文字原地重复 = 模型没有进展，不再续跑（防死循环）。
-                var incomplete = DetectIncomplete(TurnAnswer);
-                var repeated = !string.IsNullOrWhiteSpace(TurnAnswer)
-                               && string.Equals(TurnAnswer, _autoContinueFrom, StringComparison.Ordinal);
-                if (incomplete is not null && AutoContinueEnabled && _autoContinues < MaxAutoContinues && !repeated)
+                if (pendingCalls.Count > 0 && _toolLimitContinues < MaxToolLimitContinues)
                 {
-                    // 语义复核（doc/Capability/01 §7.2）：正则只是初筛。"计划句"是软信号——已完成的汇报里
-                    // "已全部改完，现在可以重新测试"这类句子也会命中；smart 模式下先问一次轻量模型。
-                    // 顺序：先过额度与原地重复（额度用尽时不白调模型），再复核；空回答 / 清单未完成是硬信号不复核。
-                    if (incomplete == "plan" && SemanticRecheckEnabled
-                        && await RecheckCompletionAsync(TurnAnswer, cancellationToken))
-                    {
-                        break;
-                    }
-                    _autoContinues++;
-                    _autoContinueFrom = TurnAnswer;
-                    Console.Error.WriteLine($"[turn] ⏩ 自动续跑 {_autoContinues}/{MaxAutoContinues}：{incomplete}");
+                    _toolLimitContinues++;
+                    Console.Error.WriteLine($"[turn] ⏩ 工具轮次上限续跑 {_toolLimitContinues}/{MaxToolLimitContinues}：" +
+                        string.Join("、", pendingCalls.Select(c => c.Name)));
                     yield return new BrookEvent.ToolStarted(
-                        "log:" + AutoContinueLogText(incomplete, _autoContinues), null);
+                        "log:" + CoreStrings.L(
+                            $"⏩ 单次请求工具调用达到上限（{pendingCalls.Count} 个未执行），已自动继续（第 {_toolLimitContinues} 次）",
+                            $"⏩ Tool-call iteration limit reached ({pendingCalls.Count} unexecuted) — continuing automatically (attempt {_toolLimitContinues})",
+                            $"⏩ Batas iterasi pemanggilan alat tercapai ({pendingCalls.Count} tidak dieksekusi) — melanjutkan otomatis (percobaan {_toolLimitContinues})"),
+                        null);
                     nextRound = [new ChatMessage(ChatRole.User,
-                        AutoContinueNotePrefix + "\n" + AutoContinueNudge(incomplete))];
+                        AutoContinueNotePrefix + "\n" + CoreStrings.L(
+                            "上一次模型调用已达到单次请求的工具调用轮次上限，最后请求的工具调用没有执行（未配对的调用已自动清理）。请从中断处继续完成当前任务：需要时重新发起刚才未执行的工具调用，完成后给出完整结论。",
+                            "The previous model call hit the per-request tool-call iteration limit, so the last requested tool call was not executed (the unpaired call was cleaned up). Continue from where you left off: reissue the unexecuted tool call if needed, then give the complete result.",
+                            "Panggilan model sebelumnya mencapai batas iterasi pemanggilan alat per permintaan, sehingga pemanggilan alat terakhir tidak dieksekusi (pemanggilan yang tidak berpasangan telah dibersihkan). Lanjutkan dari titik terakhir: panggil ulang alat tersebut bila perlu, lalu berikan hasil lengkap."))];
                 }
                 else
                 {
-                    break;
+                    // 收尾门卫：回合结束 ≠ 任务完成。空回答 / 任务清单仍有未完成项 / 收尾只是"准备做某事"
+                    // 这三种情况自动续跑（上限 MaxAutoContinues），不再让用户手动发"继续"。
+                    // 同一段收尾文字原地重复 = 模型没有进展，不再续跑（防死循环）。
+                    var incomplete = DetectIncomplete(TurnAnswer);
+                    var repeated = !string.IsNullOrWhiteSpace(TurnAnswer)
+                                   && string.Equals(TurnAnswer, _autoContinueFrom, StringComparison.Ordinal);
+                    if (incomplete is not null && AutoContinueEnabled && _autoContinues < MaxAutoContinues && !repeated)
+                    {
+                        // 语义复核（doc/Capability/01 §7.2）：正则只是初筛。"计划句"是软信号——已完成的汇报里
+                        // "已全部改完，现在可以重新测试"这类句子也会命中；smart 模式下先问一次轻量模型。
+                        // 顺序：先过额度与原地重复（额度用尽时不白调模型），再复核；空回答 / 清单未完成是硬信号不复核。
+                        if (incomplete == "plan" && SemanticRecheckEnabled
+                            && await RecheckCompletionAsync(TurnAnswer, cancellationToken))
+                        {
+                            break;
+                        }
+                        _autoContinues++;
+                        _autoContinueFrom = TurnAnswer;
+                        Console.Error.WriteLine($"[turn] ⏩ 自动续跑 {_autoContinues}/{MaxAutoContinues}：{incomplete}");
+                        yield return new BrookEvent.ToolStarted(
+                            "log:" + AutoContinueLogText(incomplete, _autoContinues), null);
+                        nextRound = [new ChatMessage(ChatRole.User,
+                            AutoContinueNotePrefix + "\n" + AutoContinueNudge(incomplete))];
+                    }
+                    else
+                    {
+                        break;
+                    }
                 }
             }
             if (steering is not null)
@@ -2933,6 +2991,7 @@ public sealed class BrookAgent : IAsyncDisposable
         {
             ReconcileTranscript();   // 转写先落盘：显示历史比上下文快照更珍贵，序列化失败也不丢
             SanitizeOrphanApprovals(_session);
+            Infrastructure.ToolCallHistoryRepair.Repair(_session);
             CompactTrim();
             PersistArchiveIndex();   // 本次裁剪/折叠若产生新索引条目，随会话一并落盘
             _stages?.Save();         // 阶段清单随会话落盘
@@ -2968,6 +3027,7 @@ public sealed class BrookAgent : IAsyncDisposable
                 log(CoreStrings.L("已从存档恢复上次会话。", "Session restored from archive.", "Sesi dipulihkan dari arsip."));
                 var restored = await agent.DeserializeSessionAsync(json);
                 SanitizeOrphanApprovals(restored);
+                Infrastructure.ToolCallHistoryRepair.Repair(restored);
                 return restored;
             }
             catch (Exception ex)

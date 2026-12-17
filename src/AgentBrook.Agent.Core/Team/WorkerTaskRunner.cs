@@ -61,6 +61,7 @@ public sealed class WorkerTaskRunner
         {
             while (round++ < _maxRounds)
             {
+                Infrastructure.ToolCallHistoryRepair.Repair(session);   // 清理上一轮未配对的工具调用，防 400
                 var approvals = new List<ToolApprovalRequestContent>();
                 var seenApprovalIds = new HashSet<string>(StringComparer.Ordinal);
                 var callNames = new Dictionary<string, string>();

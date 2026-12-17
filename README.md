@@ -79,6 +79,12 @@ A draggable, always-on-top bubble that does not steal focus. It breathes when id
 |:---:|:---:|
 | <img src="assets/bubble-multi.png" alt="The bubble, with the icons of two AI assistants at work around it" width="200"> | <img src="assets/bubble-peers.png" alt="The idle bubble, with a connected coworker's avatar hanging below it" width="200"> |
 
+### Wardrobe: dress your desktop bubble as a droplet assistant
+
+Settings → Basic → Wardrobe (or right-click the bubble → "Wardrobe") lets you dress the desktop bubble: four complete outfits (Original, Artist, Rainy day, Wizard), or mix and match five body colours, four hats and four coats freely; click the large preview and it waves hello, and "Still mode" pauses animation. Trying things on only changes the preview — switch to another settings page and your draft stays, close Settings and unsaved changes are discarded.
+
+"Apply droplet" turns the desktop bubble into the droplet assistant right away: it has dedicated poses and faces while thinking, calling tools, waiting for your approval or answer, and listening to your voice — and it keeps the same left/right/top edge docking and hover slide-out as the classic bubble. "Use classic bubble" switches back and keeps your outfit for next time; the current choice is saved to `bubble-mascot-v1.json` in the workspace and restored on the next launch. Applying waits for an active recording to finish. Available in Simplified Chinese, English and Bahasa Indonesia, in both dark and light themes; all droplet artwork ships with the app — nothing to download.
+
 ### Crash recovery: if it crashes, you still learn why
 
 When Helper crashes unexpectedly it leaves the crash scene in the workspace under `crash/` (exception and stack, recent logs, system crash report). On the next launch it analyzes the cause and asks on the bubble: "The app crashed last run: …. Fix it automatically?" Choosing **Auto-fix** opens the chat window with the cause and report path handed to the main assistant to check the environment and configuration and fix what it can; **Ignore** dismisses it. Crash reports are masked first (API keys, tokens and local user paths removed) and submitted automatically, with failed uploads retried on the next launch. The prompt only appears when there is real crash evidence — force-quits, restarts and updater exits do not trigger it.
@@ -156,6 +162,8 @@ A turn used to end the moment the model stopped talking: a flash-tier model woul
 Guards keep it from spinning: at most 3 continuations per turn, no continuation when the same closing text repeats verbatim (the model made no progress), and no continuation when the answer is a question back to you, an explicit completion ("done", "all green", "please paste the token"), or advice about what *you* can do next. Continuation prompts live in the model's context only — they never reach the transcript, so replays, exports and IM projections show no fake user messages.
 
 A **semantic recheck** now sits in front of the gate: when the regex flags a closing line that reads like a plan, the model is first asked for a quick verdict on whether the work is actually done — done means no continuation, not done means it keeps going. The recheck has a 5-second ceiling; on timeout or error the regex verdict stands. Tune it with `Agent:AutoContinueMode` in appsettings: `smart` (default, recheck on) / `on` (regex only) / `off` (no auto-continue).
+
+Long tasks are no longer cut off by the per-request tool-iteration limit: when a single model call exhausts the underlying framework's tool-call iterations (40 by default), the last batch of unexecuted tool calls is not left in history to trigger 400 errors on every retry — they are cleaned up automatically, the model is told to continue where it left off, and the turn auto-continues up to 10 times (about 400 tool calls per turn). Unpaired tool calls/results left in session history by interruptions, cancellations or the iteration limit are repaired automatically at the start of every round, when loading old sessions and when restoring from the archive; sub-agent execution loops get the same repair.
 
 ### On-demand context loading
 
@@ -303,7 +311,7 @@ cd src/AgentBrook.Agent && dotnet run
 | Breathing blue | Idle |
 | Spinning gear | Thinking / working |
 | Amber | Waiting for your approval or answer (opens the window itself) |
-| Right-click | Open chat / switch model / settings / quit |
+| Right-click | Open chat / switch model / wardrobe / settings / quit |
 
 | Chat window | Action |
 |---|---|
@@ -363,6 +371,7 @@ Runtime state is generated automatically and stays out of version control:
 | `workspace/.ctx-archive/` | Archive: tool results older than two user turns are folded into placeholders that carry a path, and the early conversation trimmed away during compaction is stored here too (one folder per session, retrievable with `read_file`; removed when the session is deleted) |
 | `workspace/memory/archive/` | Automatic backups taken before `memory_write` overwrites a memory file (latest 20 per file) |
 | `workspace/settings.json` | Assistant name, bubble icon, language, custom prompt, interface theme |
+| `workspace/bubble-mascot-v1.json` | Desktop bubble wardrobe appearance (whether the droplet is active, body/hat/coat indices and still mode; saved from Settings → Wardrobe) |
 | `workspace/im/config.json` | IM channels and authorization mode (`InteractionMode`: `chat` default / `auto` auto-approve) |
 | `workspace/memory/`, `skills/`, `attachments/`, `projects/` | Memory, skills, attachments, team projects (`projects/<date>-<id>/` holds `workers/<name>/` with its own memory and `session.json`, plus `shared/`, `messages/` bus and `audit.log`) |
 
@@ -415,7 +424,8 @@ AgentBrook-Helper/
     │   ├── IBrookInteraction.cs     ← HITL abstraction (approval / ask_user)
     │   ├── Infrastructure/          ← workspace sandbox, agent factory, provider settings,
     │   │                              artifact collector, workspace temp cleaner, long-output
-    │   │                              truncation & streaming capture, workspace usage scan
+    │   │                              truncation & streaming capture, workspace usage scan,
+    │   │                              unpaired tool-call history repair (ToolCallHistoryRepair)
     │   ├── Memory/  Skills/  Tools/  Team/  Mcp/  Configuration/
     ├── AgentBrook.Agent/            ← console host (REPL)
     ├── AgentBrook.A2A.Core/         ← A2A protocol core (Peer/Group sessions, events, identity)
@@ -443,14 +453,16 @@ AgentBrook-Helper/
         ├── Core/Voice/              ← voice pipeline: MicRecorder (AVAudioEngine/WASAPI capture),
         │                              VoiceInput (gating/transcription/draft merge), AudioFrontend, AsrService
         ├── Windows/                 ← every window: BubbleWindow (split into partials: dock/
-        │                              hit-test/orbit/peer ring/plugins/positioning/toast/visual/voice),
+        │                              hit-test/orbit/peer ring/plugins/positioning/toast/visual/voice/wardrobe),
         │                              MainWindow (stream/@-mentions/approval cards/hold-to-talk),
-        │                              ModelSettingsWindow, SettingsWindow (settings, incl. Workspace Usage),
+        │                              ModelSettingsWindow, SettingsWindow (settings, incl. Workspace Usage & Wardrobe),
         │                              OnboardingWindow, A2ASessionWindow,
         │                              AvatarMakerWindow, WindowBase
         ├── Views/                   ← conversation controls: MarkdownView (hand-written renderer),
         │                              MediaBlock, InteractionCard, ArtifactPanel (per-turn deliverables),
-        │                              PeerIconView (emoji/image icons), LanPeerBubbles
+        │                              PeerIconView (emoji/image icons), LanPeerBubbles,
+        │                              MascotView / MascotPalette (droplet renderer and outfit palette)
+        ├── Assets/Mascot/           ← layered droplet PNG artwork (body / hat / coat / eyes)
         ├── Support/                 ← trilingual I18n, ModelCatalog, AutoStart, UiPrefs,
         │                              ClientFingerprint (trial-card anti-duplicate), NotifySound
         ├── Environment/             ← environment checks with one-click repair

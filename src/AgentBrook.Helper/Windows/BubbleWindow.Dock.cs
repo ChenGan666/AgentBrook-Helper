@@ -60,6 +60,7 @@ public partial class BubbleWindow
 
     private void SetShift(double x, double y)
     {
+        SyncMascotPose();
         _rootShift.X = x;
         _rootShift.Y = y;
         _orbitShift.X = x;
@@ -160,6 +161,7 @@ public partial class BubbleWindow
             return;
         }
         _dockExpanded = expand;
+        SyncMascotPose();
         var (tx, ty) = expand ? ExpandedShift() : CollapsedShift();
         SlideShiftTo(tx, ty);
     }

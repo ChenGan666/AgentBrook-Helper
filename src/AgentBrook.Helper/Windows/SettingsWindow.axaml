@@ -1,4 +1,5 @@
 ﻿<Window xmlns="https://github.com/avaloniaui"
+        xmlns:pet="clr-namespace:MascotLab"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="AgentBrook.Helper.Windows.SettingsWindow"
         Title="设置" Width="920" Height="680" MinWidth="760" MinHeight="560"
@@ -174,6 +175,13 @@
                             <TextBlock x:Name="NavAppearanceText" Text="外观"/>
                         </StackPanel>
                     </RadioButton>
+                    <RadioButton x:Name="NavWardrobe" Classes="navItem" GroupName="nav" Margin="0,2,0,0">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <PathIcon Width="15" Height="15"
+                                      Data="M0 5 L7 1 Q12 7 17 1 L24 5 L21 12 L18 11 L18 23 L6 23 L6 11 L3 12 Z"/>
+                            <TextBlock x:Name="NavWardrobeText" Text="试衣间"/>
+                        </StackPanel>
+                    </RadioButton>
                     <TextBlock x:Name="NavGroupModels" Text="模型" Classes="navGroup"/>
                     <RadioButton x:Name="NavModels" Classes="navItem" GroupName="nav">
                         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -227,7 +235,7 @@
         </Border>
 
         <!-- 右侧内容区（内容超高时可纵向滚动，如常规页的自启动/提示音区块） -->
-        <ScrollViewer Grid.Column="1" Margin="26,20,26,16" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer x:Name="SettingsContentScroll" Grid.Column="1" Margin="26,20,26,16" HorizontalScrollBarVisibility="Disabled">
         <Panel>
 
             <!-- 常规 -->
@@ -432,6 +440,38 @@
                     </ComboBoxItem>
                 </ComboBox>
                 <TextBlock x:Name="UiThemeHint" Text="选择后立即生效，无需重启。" FontSize="12" Classes="pageDesc" Margin="0,2,0,0"/>
+            </StackPanel>
+
+            <StackPanel x:Name="PageWardrobe" IsVisible="False" Spacing="6" Margin="0,0,6,0">
+                <TextBlock x:Name="WardrobeTitle" Classes="pageTitle"/>
+                <TextBlock x:Name="WardrobeDesc" Classes="pageDesc" Margin="0,2,0,14" TextWrapping="Wrap"/>
+                <Grid ColumnDefinitions="*,1.1*" ColumnSpacing="22">
+                    <Border CornerRadius="12" Background="{DynamicResource AbBrush.BgCard}"
+                            BorderBrush="{DynamicResource AbBrush.Line}" BorderThickness="1">
+                        <StackPanel VerticalAlignment="Center" Spacing="2">
+                            <pet:MascotView x:Name="WardrobePreview" Height="210" MaxWidth="250"/>
+                            <TextBlock x:Name="WardrobeHint" HorizontalAlignment="Center" Classes="pageDesc"
+                                       FontSize="12" Margin="0,0,0,13"/>
+                        </StackPanel>
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                        <TextBlock x:Name="WardrobeBodyLabel" Classes="formLabel" Margin="0,0,0,4"/>
+                        <StackPanel x:Name="WardrobeColors" Orientation="Horizontal" Spacing="8"/>
+                        <TextBlock x:Name="WardrobeHatLabel" Classes="formLabel"/>
+                        <ComboBox x:Name="WardrobeHat" HorizontalAlignment="Stretch" FontSize="13.5"/>
+                        <TextBlock x:Name="WardrobeCoatLabel" Classes="formLabel"/>
+                        <ComboBox x:Name="WardrobeCoat" HorizontalAlignment="Stretch" FontSize="13.5"/>
+                        <CheckBox x:Name="WardrobeStill" Margin="0,8,0,0" FontSize="13"/>
+                    </StackPanel>
+                </Grid>
+                <TextBlock x:Name="WardrobeSetsLabel" Classes="formLabel" Margin="0,14,0,4"/>
+                <Grid x:Name="WardrobeSets" ColumnDefinitions="*,*,*,*" ColumnSpacing="10"/>
+                <Separator x:Name="WardrobeDivider" Margin="0,14,0,10" Background="{DynamicResource AbBrush.Line}"/>
+                <WrapPanel>
+                    <Button x:Name="WardrobeApply" Classes="primaryBtn" Margin="0,0,10,6"/>
+                    <Button x:Name="WardrobeClassic" Classes="ghostBtn" Margin="0,0,0,6"/>
+                </WrapPanel>
+                <TextBlock x:Name="WardrobeStatus" Classes="pageDesc" FontSize="12.5" TextWrapping="Wrap"/>
             </StackPanel>
 
             <!-- 插件管理 -->

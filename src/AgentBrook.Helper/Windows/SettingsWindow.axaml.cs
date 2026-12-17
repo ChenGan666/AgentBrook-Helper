@@ -55,6 +55,7 @@ public partial class SettingsWindow : WindowBase
     public SettingsWindow()
     {
         InitializeComponent();
+        InitWardrobe();
         InitWorkspaceUsageSection();   // 工作区占用板块：独立 partial，只做追加订阅（SettingsWindow.UsageSection.cs）
         Opened += (_, _) => CenterOnScreen();
         LoadFromController();
@@ -507,6 +508,9 @@ public partial class SettingsWindow : WindowBase
 
     private void ShowPage(Control page)
     {
+        PageWardrobe.IsVisible = page == PageWardrobe;
+        RefreshWardrobePreview();
+        if (page == PageWardrobe) SettingsContentScroll.Offset = default;
         PageGeneral.IsVisible = page == PageGeneral;
         PageAppearance.IsVisible = page == PageAppearance;
         PageModels.IsVisible = page == PageModels;
@@ -1286,6 +1290,7 @@ public partial class SettingsWindow : WindowBase
         try
         {
         Title = I18n.T("ui.settings");
+        TranslateWardrobe();
         var ngb = this.FindControl<TextBlock>("NavGroupBasic");
         if (ngb is not null) ngb.Text = I18n.T("ui.basic");
         var ngm = this.FindControl<TextBlock>("NavGroupModels");
