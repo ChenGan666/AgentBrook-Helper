@@ -462,9 +462,14 @@
                         <TextBlock x:Name="WardrobeCoatLabel" Classes="formLabel"/>
                         <ComboBox x:Name="WardrobeCoat" HorizontalAlignment="Stretch" FontSize="13.5"/>
                         <CheckBox x:Name="WardrobeStill" Margin="0,8,0,0" FontSize="13"/>
+                        <CheckBox x:Name="WardrobeShare" FontSize="13"/>
                     </StackPanel>
                 </Grid>
-                <TextBlock x:Name="WardrobeSetsLabel" Classes="formLabel" Margin="0,14,0,4"/>
+                <Grid ColumnDefinitions="Auto,*" Margin="0,6,0,0">
+                    <TextBlock x:Name="WardrobeSetsLabel" Classes="formLabel" VerticalAlignment="Center" Margin="0"/>
+                    <StackPanel x:Name="WardrobeCategories" Orientation="Horizontal" Spacing="4"
+                                Grid.Column="1" HorizontalAlignment="Right"/>
+                </Grid>
                 <Grid x:Name="WardrobeSets" ColumnDefinitions="*,*,*,*" ColumnSpacing="10"/>
                 <Separator x:Name="WardrobeDivider" Margin="0,14,0,10" Background="{DynamicResource AbBrush.Line}"/>
                 <WrapPanel>

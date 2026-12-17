@@ -137,7 +137,6 @@ public enum ThemeToken
         SendIcon,
         IconOnLight,
         OnAccent,
-        HitTestFill,
         // ── 状态色 ──
         Green,
         GreenTextIm,
@@ -307,7 +306,6 @@ internal static class UiTheme
             [ThemeToken.SendIcon      ] = ("#111111", "#ffffff"),   // 发送按钮图标
             [ThemeToken.IconOnLight   ] = ("#111111", "#111111"),   // 亮底按钮上的图标（更新按钮）（两套相同）
             [ThemeToken.OnAccent      ] = ("#ffffff", "#ffffff"),   // 强调色/彩色底上的白字与白图标（两套相同）
-            [ThemeToken.HitTestFill   ] = ("#01ffffff", "#01ffffff"),   // 近透明可命中填充（两套相同）
             // ── 状态色 ──
             [ThemeToken.Green          ] = ("#34c759", "#34c759"),   // 在线/成功圆点与提示卡强调色（两套相同）
             [ThemeToken.GreenTextIm    ] = ("#7ec97e", "#1b7038"),   // IM 状态成功文字

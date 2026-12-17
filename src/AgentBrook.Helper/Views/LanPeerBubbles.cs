@@ -4,9 +4,9 @@ using AgentBrook.Helper.Windows;
 using AgentBrook.A2A.Core.Peers;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Shapes;
+using MascotLab;
+using System.Text.Json;
 using Avalonia.Input;
-using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 
@@ -18,20 +18,13 @@ namespace AgentBrook.Helper.Views;
 /// </summary>
 internal static class LanPeerBubbleOptions
 {
-    /// <summary>收拢头像直径。</summary>
-    public const double CollapsedSize = 36;
-    /// <summary>展开头像直径。</summary>
-    public const double ExpandedSize = 52;
-    /// <summary>收拢弧半径（圆心 → 头像中心）：头像内缘距圆心 12dip，不遮挡中心图标（半径约 10dip）。</summary>
-    public const double CollapsedArcRadius = 30;
-    /// <summary>收拢时相邻头像重叠比例（相对头像直径）。</summary>
-    public const double CollapsedOverlap = 0.38;
-    /// <summary>收拢弧最大张角（度）。</summary>
-    public const double CollapsedMaxSpanDeg = 140;
-    /// <summary>收拢状态最多直接展示的头像数（超出时末尾为 +N 气泡）；头像较大，保证主体清晰取 3。</summary>
+    // MascotView includes padding. A 30 DIP square draws an approximately 17 DIP body.
+    public const double CollapsedSize = 30;
+    public const double ExpandedSize = 60;
+    public const double CollapsedArcRadius = 45;
     public const int CollapsedMaxVisible = 3;
-    /// <summary>展开第一环半径：光晕半径 30 + 头像半径 26 + 间隙 4。</summary>
-    public const double ExpandedFirstRingRadius = 60;
+    public const int ExpandDelayMs = 160;
+    public const double ExpandedFirstRingRadius = 86;
     /// <summary>展开同环相邻头像间距。</summary>
     public const double ExpandedGap = 6;
     /// <summary>展开相邻环之间的间距。</summary>
@@ -48,8 +41,8 @@ internal static class LanPeerBubbleOptions
     public const int CollapseDurationMs = 180;
     public const int FadeDurationMs = 220;
     public const int StaggerMs = 20;
-    public const int CollapseDelayMs = 250;
-    public const double HoverScale = 1.08;
+    public const int CollapseDelayMs = 260;
+    public const double HoverScale = 1.07;
     /// <summary>头像按下后移动超过该距离视为拖动气泡，而非点击。</summary>
     public const double DragThreshold = 4;
     /// <summary>信标兜底在线窗口：Presence 30 秒未跳即过期，信标兜底再给 5 秒余量取 35 秒。</summary>
@@ -61,7 +54,29 @@ internal static class LanPeerBubbleOptions
 }
 
 /// <summary>伙伴气泡展示模型（以 NodeId 为唯一标识）。</summary>
-internal sealed record LanPeerInfo(string NodeId, string DisplayName, string? Icon, string Status);
+internal sealed record LanPeerInfo(string NodeId, string DisplayName, Outfit Look, string Status)
+{
+    // Read only catalog IDs. Never deserialize an avatar image for a desktop peer.
+    private sealed record CachedProfile(string? NodeId, PeerMascot? Mascot);
+
+    internal static Outfit ResolveLook(PeerNode peer, PresenceSnapshot? presence)
+    {
+        var value = presence?.Mascot;
+        if (presence is null && peer.ProfileJson is { Length: > 0 } json)
+        {
+            try
+            {
+                var cached = JsonSerializer.Deserialize<CachedProfile>(json);
+                if (cached?.NodeId == peer.NodeId) value = cached.Mascot;
+            }
+            catch (JsonException) { /* Ignore a damaged cache entry for this peer. */ }
+        }
+        if (value is not { V: 1 }) return Wardrobe.Preset(0);
+        return new Outfit(value.Body is >= 0 and < 5 ? value.Body : 0,
+            value.Hat is >= 0 and < Wardrobe.Count ? value.Hat : 0,
+            value.Coat is >= 0 and < Wardrobe.Count ? value.Coat : 0);
+    }
+}
 
 /// <summary>
 /// 在线伙伴数据适配器：复用 A2A 现有的 Peer 存储与 Presence 心跳，不重复实现发现协议。
@@ -194,8 +209,7 @@ internal sealed class LanPeerSource : IDisposable
             var name = string.IsNullOrWhiteSpace(peer.DisplayName)
                 ? peer.NodeId[..Math.Min(10, peer.NodeId.Length)]
                 : peer.DisplayName!;
-            var icon = string.IsNullOrWhiteSpace(peer.Icon) ? null : peer.Icon;
-            result.Add(new LanPeerInfo(peer.NodeId, name, icon, StatusText(presence)));
+            result.Add(new LanPeerInfo(peer.NodeId, name, LanPeerInfo.ResolveLook(peer, presence), StatusText(presence)));
         }
 
         return result;
@@ -237,23 +251,14 @@ internal sealed class LanPeerSource : IDisposable
 /// <summary>伙伴气泡布局计算：通用算法，按人数、头像尺寸与可用空间动态计算（坐标相对圆心，y 向下）。</summary>
 internal static class LanPeerLayout
 {
-    /// <summary>收拢布局：沿主体下半部弧线叠放，间距随数量压缩，左右对称。</summary>
+    // Shallow row keeps hats clear of the main body and fits a 120 DIP window.
     public static List<Point> Collapsed(int count)
     {
         var result = new List<Point>(count);
-        if (count <= 0)
+        for (int i = 0; i < count; i++)
         {
-            return result;
-        }
-        var r = LanPeerBubbleOptions.CollapsedArcRadius;
-        var stepMax = LanPeerBubbleOptions.CollapsedSize * (1 - LanPeerBubbleOptions.CollapsedOverlap) / r;
-        var maxSpan = LanPeerBubbleOptions.CollapsedMaxSpanDeg * Math.PI / 180;
-        var step = count > 1 ? Math.Min(stepMax, maxSpan / (count - 1)) : 0;
-        var start = Math.PI / 2 + step * (count - 1) / 2;   // 从左到右
-        for (var i = 0; i < count; i++)
-        {
-            var angle = start - i * step;
-            result.Add(new Point(r * Math.Cos(angle), r * Math.Sin(angle)));
+            double x = (i - (count - 1) / 2.0) * 24;
+            result.Add(new Point(x, LanPeerBubbleOptions.CollapsedArcRadius - x * x / 132));
         }
         return result;
     }
@@ -282,7 +287,7 @@ internal static class LanPeerLayout
         for (var ring = 0; ring < LanPeerBubbleOptions.ExpandedMaxRings && result.Count < count; ring++)
         {
             var r = LanPeerBubbleOptions.ExpandedFirstRingRadius + ring * (size + LanPeerBubbleOptions.ExpandedRingGap);
-            var step = (size + LanPeerBubbleOptions.ExpandedGap) / r;
+            var step = (size * .72 + LanPeerBubbleOptions.ExpandedGap) / r;
 
             // 1° 采样求该环最长的连续可用弧段
             int bestA = 0, bestB = -1, runStart = -1;
@@ -343,9 +348,9 @@ internal sealed class LanPeerAvatar : Border
     private static readonly IBrush MoreBackground = UiTheme.B(ThemeToken.PeerMoreBg);
 
     private readonly ScaleTransform _scale = new();
-    private readonly TextBlock _text;
-    private readonly Image _image;
-    private readonly Avalonia.Controls.Shapes.Path _person;
+    private readonly TextBlock? _text;
+    private readonly MascotView? _mascot;
+    private Outfit? _look;
     private PointerPressedEventArgs? _press;
     private Point _pressPoint;
     private bool _pressed;
@@ -367,47 +372,30 @@ internal sealed class LanPeerAvatar : Border
         Height = BaseSize;
         Background = Brushes.Transparent;
         CornerRadius = new CornerRadius(BaseSize / 2);
-        BoxShadow = UiTheme.PeerShadow;
-        ClipToBounds = true;
+        ClipToBounds = false;
         RenderTransformOrigin = RelativePoint.Center;
         RenderTransform = _scale;
         Cursor = new Cursor(StandardCursorType.Hand);
 
-        _text = new TextBlock
-        {
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Foreground = UiTheme.B(ThemeToken.OnAccent),
-            FontSize = isMore ? 11 : 14,
-            FontWeight = isMore ? FontWeight.SemiBold : FontWeight.Normal,
-        };
-        _image = new Image
-        {
-            // 图片头像铺满会显大：边距≈19%，视觉直径≈62%（≈32dip），介于铺满与 emoji 之间。
-            Stretch = Stretch.Uniform,
-            Margin = new Thickness(10),
-            IsVisible = false,
-        };
-        _person = new Avalonia.Controls.Shapes.Path
-        {
-            Fill = UiTheme.B(ThemeToken.OnAccent),
-            Stretch = Stretch.Uniform,
-            Margin = new Thickness(12),
-            IsVisible = false,
-        };
-        if (Application.Current is { } app && app.TryFindResource("Icon.Person", out var res) && res is Geometry geo)
-        {
-            _person.Data = geo;
-        }
-        var grid = new Grid();
-        grid.Children.Add(_image);   // 图片头像铺满圆形气泡（Border 已 ClipToBounds + 圆角）
-        grid.Children.Add(new Viewbox { Child = _text, Stretch = Stretch.Uniform, Margin = new Thickness(isMore ? 9 : 10) });
-        grid.Children.Add(_person);
-        Child = grid;
         if (isMore)
         {
-            // +N 数量气泡保留半透明底色保证文字可读
-            Background = MoreBackground;
+            _text = new TextBlock
+            {
+                Foreground = UiTheme.B(ThemeToken.OnAccent),
+                FontSize = 11, FontWeight = FontWeight.SemiBold,
+            };
+            Background = null;
+            Child = new Border
+            {
+                Background = MoreBackground, CornerRadius = new CornerRadius(22),
+                Margin = new Thickness(8, 12),
+                Child = new Viewbox { Child = _text, Stretch = Stretch.Uniform, Margin = new Thickness(6) }
+            };
+        }
+        else
+        {
+            Child = _mascot = new MascotView();
+            _mascot.Apply(Wardrobe.Preset(0), ActivityMode.Idle, true);
         }
 
         PointerEntered += (_, _) =>
@@ -437,41 +425,26 @@ internal sealed class LanPeerAvatar : Border
     public double Size { get; private set; }
     public double Alpha { get; private set; }
 
+    public event Action? PressStarted;
     public event Action<LanPeerAvatar>? Clicked;
     public event Action<PointerPressedEventArgs>? DragRequested;
 
     /// <summary>就地更新资料（名称/图标/状态），不重建控件。</summary>
     public void Update(LanPeerInfo info)
     {
-        var bitmap = PeerIconCodec.TryDecode(info.Icon);
-        if (bitmap is not null)
+        if (_look != info.Look)
         {
-            _image.Source = bitmap;
-            _image.IsVisible = true;
-            _text.IsVisible = false;
-            _person.IsVisible = false;
+            _look = info.Look;
+            _mascot?.Apply(info.Look, ActivityMode.Idle, true);
         }
-        else if (string.IsNullOrWhiteSpace(info.Icon))
-        {
-            _image.IsVisible = false;
-            _text.IsVisible = false;
-            _person.IsVisible = _person.Data is not null;
-        }
-        else
-        {
-            _image.IsVisible = false;
-            _text.Text = info.Icon;
-            _text.IsVisible = true;
-            _person.IsVisible = false;
-        }
-        _tip = info.DisplayName;   // 仅显示名称：不带图标、不带状态行
+        _tip = $"{info.DisplayName} · {info.Status}";
         ApplyTip();
     }
 
     public void SetMoreCount(int count)
     {
+        if (_text is null) return;
         _text.Text = $"+{count}";
-        _text.IsVisible = true;
         _tip = I18n.T("peer.bubble.more", count);
         ApplyTip();
     }
@@ -574,6 +547,7 @@ internal sealed class LanPeerAvatar : Border
         _press = e;
         _pressPoint = e.GetPosition(null);
         _pressed = true;
+        PressStarted?.Invoke();
         e.Handled = true;   // 阻止窗口级按下处理（立即拖动/双击），由下方移动阈值区分点击与拖动
     }
 
@@ -610,24 +584,13 @@ internal sealed class LanPeerAvatar : Border
         var p = e.GetPosition(this);
         if (p.X >= 0 && p.Y >= 0 && p.X <= Bounds.Width && p.Y <= Bounds.Height)
         {
-            Clicked?.Invoke(this);
+            e.Handled = true;
+            if (!Leaving) Clicked?.Invoke(this);
         }
     }
 
     private static bool Near(double a, double b) => Math.Abs(a - b) < 0.01;
 
-    private static int StableHash(string s)
-    {
-        unchecked
-        {
-            var h = 2166136261u;
-            foreach (var c in s)
-            {
-                h = (h ^ c) * 16777619u;
-            }
-            return (int)(h & 0x7fffffff);
-        }
-    }
 }
 
 internal enum LanPeerBubbleState
@@ -647,8 +610,7 @@ internal sealed class LanPeerBubbleController : IDisposable
     private const string MoreKey = "\u0001more";
 
     private readonly Canvas _layer;
-    private readonly Ellipse _hoverPad;
-    private readonly Canvas _hoverLayer;
+    private readonly DispatcherTimer _dwellTimer;
     private readonly Func<Point> _center;
     private readonly Func<Rect> _expandBounds;
     private readonly Func<bool> _pointerInside;
@@ -663,31 +625,29 @@ internal sealed class LanPeerBubbleController : IDisposable
     private double _expandedPadRadius;
 
     /// <param name="layer">头像画布（位于气泡本体之上）。</param>
-    /// <param name="hoverLayer">展开时的透明命中垫画布（位于气泡本体之下，填补头像与主球之间的空隙）。</param>
     /// <param name="center">气泡圆心在画布中的坐标（不含贴边平移，平移由画布变换承担）。</param>
     /// <param name="expandBounds">展开可用矩形（相对圆心，窗口 ∩ 屏幕工作区）。</param>
     /// <param name="pointerInside">指针是否仍在主球或伙伴区域内。</param>
-    public LanPeerBubbleController(Canvas layer, Canvas hoverLayer, Func<Point> center, Func<Rect> expandBounds,
+    public LanPeerBubbleController(Canvas layer, Func<Point> center, Func<Rect> expandBounds,
         Func<bool> pointerInside, A2AExtensionController a2a)
     {
         _layer = layer;
-        _hoverLayer = hoverLayer;
         _center = center;
         _expandBounds = expandBounds;
         _pointerInside = pointerInside;
-        _hoverPad = new Ellipse
+        _dwellTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(LanPeerBubbleOptions.ExpandDelayMs) };
+        _dwellTimer.Tick += (_, _) =>
         {
-            Fill = UiTheme.B(ThemeToken.HitTestFill),   // 近透明但可命中（macOS 全透明像素会穿透）
-            IsVisible = false,
+            _dwellTimer.Stop();
+            if (!_disposed && _layer.IsVisible && _layer.IsPointerOver) SetExpanded(true);
         };
-        _hoverLayer.Children.Add(_hoverPad);
         _animTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
         _animTimer.Tick += OnAnimTick;
         _collapseTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(LanPeerBubbleOptions.CollapseDelayMs) };
         _collapseTimer.Tick += (_, _) =>
         {
             _collapseTimer.Stop();
-            if (!_pointerInside())
+            if (!_animTimer.IsEnabled && !_pointerInside())
             {
                 SetExpanded(false);
             }
@@ -715,25 +675,35 @@ internal sealed class LanPeerBubbleController : IDisposable
     public bool HasPeers => _source.Current.Count > 0;
 
     /// <summary>展开区域命中半径（相对圆心，0 表示无需额外命中区）。收拢动画期间保持，避免被窗口区域裁剪。</summary>
-    public double HitRadius => NeedsFullWindow && _expandedPadRadius > 0 ? _expandedPadRadius : 0;
+    public double HitRadius => _animTimer.IsEnabled && _expandedPadRadius > 0 ? _expandedPadRadius : 0;
 
-    public void OnPointerEntered()
+    // No invisible hover pad. The native clip follows the actual slots when stationary.
+    public IEnumerable<(double X, double Y, double Radius)> VisibleSlots()
+    {
+        foreach (var item in AllItems())
+            if (item.Alpha > .05) yield return (item.X, item.Y, item.Size * .5);
+    }
+
+    public void OnPointerEntered(bool overPeer, bool dragging)
     {
         _collapseTimer.Stop();
-        if (_source.Current.Count > 0)
-        {
-            SetExpanded(true);
-        }
+        if (overPeer && !dragging && !_expanded && _source.Current.Count > 0)
+            _dwellTimer.Start();
     }
 
     public void OnPointerExited()
     {
-        if (!_expanded)
-        {
-            return;
-        }
+        _dwellTimer.Stop();
+        if (!_expanded) return;
         _collapseTimer.Stop();
         _collapseTimer.Start();
+    }
+
+    public void HideForDock()
+    {
+        _dwellTimer.Stop();
+        _collapseTimer.Stop();
+        SetExpanded(false);
     }
 
     /// <summary>圆心位置变化（紧凑模式切换）后同步画布坐标。</summary>
@@ -744,7 +714,6 @@ internal sealed class LanPeerBubbleController : IDisposable
         {
             item.ApplyVisual(c);
         }
-        PlaceHoverPad(c);
     }
 
     /// <summary>窗口位置变化（拖动/贴边）后按新边界重算展开布局。</summary>
@@ -772,9 +741,12 @@ internal sealed class LanPeerBubbleController : IDisposable
         }
         else
         {
-            Retarget(stagger: true);      // 收拢动画结束后再收缩窗口与命中区
+            Retarget(stagger: true);
+            FootprintChanged?.Invoke();  // Include the path back to compact slots until animation ends.
         }
     }
+
+    private string[] _slotOrder = [];
 
     private void OnPeersChanged()
     {
@@ -782,11 +754,14 @@ internal sealed class LanPeerBubbleController : IDisposable
         {
             return;
         }
-        if (!_expanded && _source.Current.Count > 0 && _pointerInside())
+        // A profile or work-state change does not change the window's footprint.
+        var peers = _source.Current;
+        if (_slotOrder.SequenceEqual(peers.Select(p => p.NodeId)))
         {
-            SetExpanded(true);   // 指针停留在气泡上时有伙伴上线：直接展开
+            foreach (var peer in peers) _items[peer.NodeId].Update(peer);
             return;
         }
+        _slotOrder = peers.Select(p => p.NodeId).ToArray();
         Retarget(stagger: false);
         FootprintChanged?.Invoke();
     }
@@ -812,7 +787,7 @@ internal sealed class LanPeerBubbleController : IDisposable
                 _more = null;
             }
             _expanded = false;
-            _hoverPad.IsVisible = false;
+            _dwellTimer.Stop();
             StartAnimation();
             return;
         }
@@ -841,7 +816,7 @@ internal sealed class LanPeerBubbleController : IDisposable
         {
             var visible = Math.Min(n, LanPeerBubbleOptions.CollapsedMaxVisible + 1);
             slots = LanPeerLayout.Collapsed(visible);
-            shown = n <= visible ? n : LanPeerBubbleOptions.CollapsedMaxVisible;
+            shown = Math.Min(n, LanPeerBubbleOptions.CollapsedMaxVisible);
             if (_expanded)
             {
                 size = LanPeerBubbleOptions.CollapsedSize;   // 极端情况下展开空间不足：回退到收拢形态
@@ -905,28 +880,14 @@ internal sealed class LanPeerBubbleController : IDisposable
             _expandedPadRadius = Math.Max(32, maxDist + size / 2 + 6);
             var maxBottom = Math.Max(0, used.Max(p => p.Y) + size / 2);
             _layer.MinHeight = Math.Max(0, c.Y + maxBottom + 4);   // 向下展开时撑高窗口（SizeToContent）
-            _hoverPad.IsVisible = true;
-            PlaceHoverPad(c);
-        }
-        else
-        {
-            _hoverPad.IsVisible = false;
         }
         StartAnimation();
-    }
-
-    private void PlaceHoverPad(Point c)
-    {
-        var r = _expandedPadRadius;
-        _hoverPad.Width = r * 2;
-        _hoverPad.Height = r * 2;
-        Canvas.SetLeft(_hoverPad, c.X - r);
-        Canvas.SetTop(_hoverPad, c.Y - r);
     }
 
     private LanPeerAvatar CreateAvatar(string key, bool isMore)
     {
         var item = new LanPeerAvatar(key, isMore);
+        item.PressStarted += _dwellTimer.Stop;
         item.Clicked += OnAvatarClicked;
         item.DragRequested += OnAvatarDragRequested;
         _layer.Children.Add(item);
@@ -1012,10 +973,13 @@ internal sealed class LanPeerBubbleController : IDisposable
         {
             return;
         }
-        _animTimer.Stop();   // 动画结束即停，空闲时无任何定时器在跑
+        _animTimer.Stop();
+        // Moving targets can leave a stationary pointer in a gap. Allow time to follow them.
+        if (_expanded && !_pointerInside()) OnPointerExited();
         if (!_expanded)
         {
             _layer.MinHeight = 0;
+            _expandedPadRadius = 0;
         }
         FootprintChanged?.Invoke();
     }
@@ -1040,6 +1004,6 @@ internal sealed class LanPeerBubbleController : IDisposable
         _leaving.Clear();
         _more = null;
         _layer.Children.Clear();
-        _hoverLayer.Children.Remove(_hoverPad);
+        _dwellTimer.Stop();
     }
 }

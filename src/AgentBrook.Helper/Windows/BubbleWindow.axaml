@@ -29,9 +29,6 @@
             </Canvas.RenderTransform>
         </Canvas>
 
-        <!-- 伙伴气泡命中垫层：展开时放置近透明圆垫，填补主球与头像间空隙（位于本体之下，不抢本体事件） -->
-        <Canvas x:Name="PeerHoverLayer" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
-
         <!-- 气泡本体（原 96x96 结构不动，顶部居中下移 24px；0.72 视觉缩放：本体缩小20%） -->
         <Panel x:Name="Root" Width="96" Height="96"
                HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,24,0,0"

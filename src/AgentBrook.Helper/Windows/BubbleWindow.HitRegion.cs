@@ -27,14 +27,20 @@ public partial class BubbleWindow
         try
         {
             var scale = RenderScaling;
-            // 气泡本体 + 光晕 + 轨道图标大致覆盖范围：中心随贴边平移（_rootShift），半径 70
+            // Keep room for the largest orbit chip even before it appears.
             var cxd = WindowWidth / 2 + _rootShift.X;
             var cyd = BubbleOffsetY + BubbleHalf + _rootShift.Y;
-            var bubbleLeft = (int)Math.Round((cxd - 70) * scale);
-            var bubbleTop = (int)Math.Round((cyd - 70) * scale);
-            var bubbleRight = (int)Math.Round((cxd + 70) * scale);
-            var bubbleBottom = (int)Math.Round((cyd + 70) * scale);
-            var hRgn = CreateEllipticRgn(bubbleLeft, bubbleTop, bubbleRight, bubbleBottom);
+            IntPtr Circle(double x, double y, double radius) => CreateEllipticRgn(
+                (int)Math.Floor((x - radius) * scale), (int)Math.Floor((y - radius) * scale),
+                (int)Math.Ceiling((x + radius) * scale), (int)Math.Ceiling((y + radius) * scale));
+            var hRgn = Circle(cxd, cyd, 54);
+            void Include(IntPtr part)
+            {
+                CombineRgn(hRgn, hRgn, part, RGN_OR);
+                DeleteObject(part);
+            }
+            foreach (var (_, x, y) in _pluginIconHosts)
+                Include(Circle(x + 13, y + 13, 18));
 
             // 气泡下方内容栈（过程滚动卡 + 提示卡）：居中 228 宽，从容器顶部偏移开始
             // （气泡缩小后上贴；有伙伴头像时下移），高度取实际渲染高度
@@ -53,19 +59,30 @@ public partial class BubbleWindow
                 DeleteObject(hRect);
             }
 
-            // 伙伴气泡展开区：展开/收拢动画期间并入圆形命中区（收拢态头像在原半径 70 范围内）
-            var peerRadius = _peerBubbles?.HitRadius ?? 0;
-            if (peerRadius > 0)
+            if (_peerBubbles is { } peers && _peerLayer.IsVisible)
             {
-                var hPeer = CreateEllipticRgn(
-                    (int)Math.Round((cxd - peerRadius) * scale), (int)Math.Round((cyd - peerRadius) * scale),
-                    (int)Math.Round((cxd + peerRadius) * scale), (int)Math.Round((cyd + peerRadius) * scale));
-                CombineRgn(hRgn, hRgn, hPeer, RGN_OR);
-                DeleteObject(hPeer);
+                var px = WindowWidth / 2 + _peerShift.X;
+                var py = BubbleOffsetY + BubbleHalf + _peerShift.Y;
+                if (peers.HitRadius > 0)
+                    Include(Circle(px, py, peers.HitRadius));
+                else
+                    foreach (var (x, y, radius) in peers.VisibleSlots())
+                        Include(Circle(px + x, py + y, radius));
             }
 
-            SetWindowRgn(hwnd, hRgn, true);
-            // SetWindowRgn 接管 HRGN 所有权，此处不再 DeleteObject(hRgn)
+            // SetWindowRgn causes a native position/paint cycle even for equal regions.
+            // Keep ownership until Windows has actually accepted a different region.
+            var current = CreateRectRgn(0, 0, 0, 0);
+            try
+            {
+                if (GetWindowRgn(hwnd, current) != 0 && EqualRgn(current, hRgn)) return;
+                if (SetWindowRgn(hwnd, hRgn, true) != 0) hRgn = IntPtr.Zero;
+            }
+            finally
+            {
+                DeleteObject(current);
+                if (hRgn != IntPtr.Zero) DeleteObject(hRgn);
+            }
         }
         catch
         {
@@ -87,6 +104,12 @@ public partial class BubbleWindow
 
     [DllImport("user32.dll")]
     private static extern int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, [MarshalAs(UnmanagedType.Bool)] bool bRedraw);
+
+    [DllImport("user32.dll")]
+    private static extern int GetWindowRgn(IntPtr hWnd, IntPtr hRgn);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool EqualRgn(IntPtr a, IntPtr b);
 
     private const int RGN_OR = 2;
 }

@@ -81,9 +81,11 @@ A draggable, always-on-top bubble that does not steal focus. It breathes when id
 
 ### Wardrobe: dress your desktop bubble as a droplet assistant
 
-Settings → Basic → Wardrobe (or right-click the bubble → "Wardrobe") lets you dress the desktop bubble: four complete outfits (Original, Artist, Rainy day, Wizard), or mix and match five body colours, four hats and four coats freely; click the large preview and it waves hello, and "Still mode" pauses animation. Trying things on only changes the preview — switch to another settings page and your draft stays, close Settings and unsaved changes are discarded.
+Settings → Basic → Wardrobe (or right-click the bubble → "Wardrobe") lets you dress the desktop bubble: 16 complete outfits across four collections — Classic (Original / Artist / Rainy / Wizard), Travel (Captain / Pilot / Explorer / Detective), Everyday (Baker / Gardener / DJ / Snowfall), Fantasy (Berry / Royal / Panda / Dream); switch collections with the tabs above, or mix and match five body colours, sixteen hats and sixteen coats freely. Click the large preview and it waves hello, and "Still mode" pauses animation. Trying things on only changes the preview — switch to another settings page and your draft stays, close Settings and unsaved changes are discarded.
 
-"Apply droplet" turns the desktop bubble into the droplet assistant right away: it has dedicated poses and faces while thinking, calling tools, waiting for your approval or answer, and listening to your voice — and it keeps the same left/right/top edge docking and hover slide-out as the classic bubble. "Use classic bubble" switches back and keeps your outfit for next time; the current choice is saved to `bubble-mascot-v1.json` in the workspace and restored on the next launch. Applying waits for an active recording to finish. Available in Simplified Chinese, English and Bahasa Indonesia, in both dark and light themes; all droplet artwork ships with the app — nothing to download.
+"Apply droplet" turns the desktop bubble into the droplet assistant right away: it has dedicated poses and faces while thinking, calling tools, waiting for your approval or answer, and listening to your voice — and it keeps the same left/right/top edge docking and hover slide-out as the classic bubble. "Use classic bubble" switches back and keeps your outfit for next time; the current choice is saved to `bubble-mascot-v1.json` in the workspace and restored on the next launch. A first launch with no such file picks a random preset from 1–15 and saves it; afterwards your choice is kept — including the plain white droplet, Still mode or the classic bubble — and a damaged preference file falls back to the original. Applying waits for an active recording to finish. Available in Simplified Chinese, English and Bahasa Indonesia, in both dark and light themes; all droplet artwork ships with the app — nothing to download.
+
+The "Show outfit to paired peers" switch (on by default) decides whether your applied outfit is shared with helpers on your LAN: trying things on never leaves the machine, and nothing is published until you press "Apply droplet"; with sharing off or the classic bubble active, peers see the original droplet.
 
 ### Crash recovery: if it crashes, you still learn why
 
@@ -217,7 +219,7 @@ The network does more than chat. **File transfers** are chunked, SHA-256 verifie
 
 A built-in business scenario shows the pattern: Helpers acting for different departments file daily sales reports with signed, idempotent, de-duplicated submissions, aggregated by a coordinator.
 
-Paired Helpers that are online on your LAN also show up as small avatar bubbles tucked under the main bubble — up to three, then a +N badge. Hover to fan them out into rings, hover an avatar for its name and state (online, away, busy, waiting for user…), and click one to jump straight to your session with that Helper. Icons are no longer limited to emoji: pick a custom image in Settings → General and crop it in the built-in avatar maker (drag to position, slider to zoom, 64×64 export) — your icon travels with your messages, so peers see it on their side too.
+Paired Helpers that are online on your LAN also perch under the main bubble as small droplets of their own — up to three when collapsed, then a +N badge; rest the pointer on one for about 160 ms to fan them out into rings, and move away to tuck them back. Hover to see the name and work state (online, away, busy, waiting for user…), and click one to jump straight to your session with that Helper; they hide along with the main droplet when it docks. Each paired peer wears the outfit they picked in the Wardrobe, synced through the existing profile and heartbeat (only catalog IDs travel — no images, paths or animation frames) — peers see the original droplet when sharing is off. Icons are still not limited to emoji for identity: pick a custom image in Settings → General and crop it in the built-in avatar maker (drag to position, slider to zoom, 64×64 export) — your icon travels with your messages and remains in use for pairing and sessions.
 
 ### Token cards: 24-hour trial, pay-as-you-go top-ups
 
@@ -371,7 +373,7 @@ Runtime state is generated automatically and stays out of version control:
 | `workspace/.ctx-archive/` | Archive: tool results older than two user turns are folded into placeholders that carry a path, and the early conversation trimmed away during compaction is stored here too (one folder per session, retrievable with `read_file`; removed when the session is deleted) |
 | `workspace/memory/archive/` | Automatic backups taken before `memory_write` overwrites a memory file (latest 20 per file) |
 | `workspace/settings.json` | Assistant name, bubble icon, language, custom prompt, interface theme |
-| `workspace/bubble-mascot-v1.json` | Desktop bubble wardrobe appearance (whether the droplet is active, body/hat/coat indices and still mode; saved from Settings → Wardrobe) |
+| `workspace/bubble-mascot-v1.json` | Desktop bubble wardrobe appearance (whether the droplet is active, body/hat/coat indices, still mode and whether to share the outfit with paired peers; a random preset is picked and saved on first launch) |
 | `workspace/im/config.json` | IM channels and authorization mode (`InteractionMode`: `chat` default / `auto` auto-approve) |
 | `workspace/memory/`, `skills/`, `attachments/`, `projects/` | Memory, skills, attachments, team projects (`projects/<date>-<id>/` holds `workers/<name>/` with its own memory and `session.json`, plus `shared/`, `messages/` bus and `audit.log`) |
 
@@ -460,7 +462,7 @@ AgentBrook-Helper/
         │                              AvatarMakerWindow, WindowBase
         ├── Views/                   ← conversation controls: MarkdownView (hand-written renderer),
         │                              MediaBlock, InteractionCard, ArtifactPanel (per-turn deliverables),
-        │                              PeerIconView (emoji/image icons), LanPeerBubbles,
+        │                              PeerIconView (emoji/image icons), LanPeerBubbles (peer droplet bubbles and layout),
         │                              MascotView / MascotPalette (droplet renderer and outfit palette)
         ├── Assets/Mascot/           ← layered droplet PNG artwork (body / hat / coat / eyes)
         ├── Support/                 ← trilingual I18n, ModelCatalog, AutoStart, UiPrefs,

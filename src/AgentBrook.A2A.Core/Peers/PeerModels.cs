@@ -46,6 +46,9 @@ public sealed class PeerNode
     public List<string> Endpoints { get; set; } = new();
 }
 
+// Stable catalog IDs only. Never resolve a path or an image from the network.
+public sealed record PeerMascot(int V, int Body, int Hat, int Coat);
+
 public sealed class PeerProfile
 {
     public const string Schema = "io.agentbrook.profile/v1";
@@ -60,6 +63,7 @@ public sealed class PeerProfile
     public List<SkillDescriptor> Skills { get; set; } = new();
     public PeerLimits Limits { get; set; } = new();
     public Reputation.ReputationSummary? ReputationSummary { get; set; }
+    public PeerMascot? Mascot { get; set; }
     public long ProfileVersion { get; set; }
 }
 
@@ -107,6 +111,7 @@ public sealed class PresenceSnapshot
     public MoodState? Mood { get; set; }
     public PresenceLoad Load { get; set; } = new();
     public int ActiveGroupCount { get; set; }
+    public PeerMascot? Mascot { get; set; }
     public long ProfileVersion { get; set; }
 }
 

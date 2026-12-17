@@ -24,6 +24,10 @@ public partial class BubbleWindow
     private const double CompactShiftDx = BubbleOffsetX - CompactBubbleOffsetX; // 60
     private const double CompactShiftDy = BubbleOffsetY - CompactBubbleOffsetY; // 12
 
+    // macOS positions are points. On Windows window origins and WorkingArea use physical pixels.
+    private double DesktopScale => OperatingSystem.IsMacOS() ? 1 : RenderScaling;
+    private int DesktopPixels(double dip) => (int)Math.Round(dip * DesktopScale);
+
     private void PlaceBubble()
     {
         var saved = UiPrefs.Load<BubblePos>("bubble-pos.json");
@@ -49,13 +53,11 @@ public partial class BubbleWindow
             return;
         }
         var area = screen.WorkingArea;
-        // 以气泡（96 宽）为基准放主屏右上角，再换算窗口原点
-        var x = area.X + area.Width - BubbleSize - 24 - BubbleOffsetX;
-        var y = area.Y + 108 - BubbleOffsetY;
-        // 兜底 clamp：保证气泡圆完整落在主屏工作区内（下方提示区允许随屏幕裁剪）
-        x = Math.Max(area.X + 8 - BubbleOffsetX, Math.Min(x, area.X + area.Width - BubbleSize - 8 - BubbleOffsetX));
-        y = Math.Max(area.Y + 8 - BubbleOffsetY, Math.Min(y, area.Y + area.Height - BubbleSize - 8 - BubbleOffsetY));
-        Position = new PixelPoint((int)x, (int)y);
+        var scale = OperatingSystem.IsMacOS() ? 1 : screen.Scaling;
+        var (dx, dy, _) = BubbleLayout();
+        var x = area.Right - (int)Math.Round((BubbleHalf + 24 + dx) * scale);
+        var y = area.Y + (int)Math.Round((108 + BubbleHalf - dy) * scale);
+        Position = new PixelPoint(x, y);
         ApplyEdgeMagnet();   // 默认位置靠右上角：按需自动贴边半隐
     }
 
@@ -78,6 +80,10 @@ public partial class BubbleWindow
     /// <summary>删除位置偏好并回到默认位置（设置窗口的重置按钮调用）。</summary>
     public void ResetPositionToDefault()
     {
+        StopDockSlide();
+        _dockEdge = DockEdge.None;
+        _dockExpanded = false;
+        SetShift(0, 0);
         UiPrefs.Delete("bubble-pos.json");
         PlaceBubble();
     }
@@ -86,17 +92,19 @@ public partial class BubbleWindow
     private bool _compactMode;   // macOS 专用：当前是否处于气泡大小的紧凑窗口
 
     /// <summary>
-    /// macOS 透明窗口没有 SetWindowRgn，Idle 且没有轨道/过程卡/提示卡时把窗口缩小到气泡区域，
+    /// macOS 经典气泡在没有插件、过程卡、提示卡时可缩小窗口，
     /// 避免 240×120 的矩形透明区拦截桌面点击并造成视觉占用。
     /// 位置补偿保证切换前后气泡在屏幕上的位置不变。
     /// </summary>
     private void UpdateWindowLayoutMode()
     {
         if (!OperatingSystem.IsMacOS()) return;
-        StopDockSlide();   // 紧凑/展开切换的位置补偿与滑动动画互斥，先停
-        var needCompact = _toastPanel.Children.Count == 0 && !(_feed?.IsActive ?? false)
-                          && _orbit.Count == 0 && !(_peerBubbles?.NeedsFullWindow ?? false);
+        // Keep a single native origin for the mascot. Tool chips fit inside the
+        // classic 120 DIP window too. Task events must not interrupt dock slides.
+        var needCompact = !_appearance.Enabled && _toastPanel.Children.Count == 0 && !(_feed?.IsActive ?? false)
+                          && _pluginIconHosts.Count == 0 && !(_peerBubbles?.NeedsFullWindow ?? false);
         if (needCompact == _compactMode || !IsVisible) return;
+        StopDockSlide();
 
         // 非紧凑/紧凑模式位置补偿：圆心不动，偏移差 (CompactShiftDx, CompactShiftDy)
         var root = this.FindControl<Panel>("Root")!;
@@ -154,13 +162,14 @@ public partial class BubbleWindow
     private PixelPoint GetBubbleCenter()
     {
         var (cx, cy, _) = BubbleLayout();
-        return new PixelPoint(Position.X + (int)cx, Position.Y + (int)cy);
+        return new PixelPoint(Position.X + DesktopPixels(cx), Position.Y + DesktopPixels(cy));
     }
 
     private void MoveBubbleCenter(PixelPoint center)
     {
         var (cx, cy, _) = BubbleLayout();
-        Position = new PixelPoint(center.X - (int)cx, center.Y - (int)cy);
+        var target = new PixelPoint(center.X - DesktopPixels(cx), center.Y - DesktopPixels(cy));
+        if (target != Position) Position = target;
     }
 
     private Avalonia.Platform.Screen? ScreenOf(PixelPoint center) =>

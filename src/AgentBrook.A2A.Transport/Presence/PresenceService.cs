@@ -37,6 +37,9 @@ public sealed class PresenceService : IDisposable
         _heartbeatTimer.AutoReset = true;
     }
 
+    // Invoked on the heartbeat thread. The provider returns an immutable snapshot.
+    public Func<PeerMascot?>? MascotProvider { get; set; }
+
     public PresenceSnapshot GetLocalPresence()
     {
         return new PresenceSnapshot
@@ -49,6 +52,7 @@ public sealed class PresenceService : IDisposable
             WorkState = _workState,
             AgentState = _agentState,
             Mood = _mood,
+            Mascot = MascotProvider?.Invoke(),
             Load = new PresenceLoad
             {
                 RunningTasks = _runningTasks,

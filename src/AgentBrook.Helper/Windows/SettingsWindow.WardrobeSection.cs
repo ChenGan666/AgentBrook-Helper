@@ -10,7 +10,8 @@ namespace AgentBrook.Helper.Windows;
 
 public partial class SettingsWindow
 {
-    private static readonly Outfit[] Looks = [new(0,0,0), new(), new(1,2,2), new(3,3,3)];
+    private int _collection;
+    private int PresetIndex(int slot) => _collection * Wardrobe.PageSize + slot;
     private Outfit _draftLook = new();
     private bool _updatingLook;
     private string[] _colorNames = [];
@@ -32,6 +33,7 @@ public partial class SettingsWindow
         var saved = App.Controller.Bubble?.CurrentAppearance;
         _draftLook = saved?.Look ?? new Outfit();
         WardrobeStill.IsChecked = saved?.Still ?? false;
+        WardrobeShare.IsChecked = saved?.Share ?? true;
         for (int i = 0; i < MascotPalette.BodyHex.Length; i++)
         {
             int index = i;
@@ -51,11 +53,18 @@ public partial class SettingsWindow
             swatch.Click += (_, _) => SelectLook(_draftLook with { Body = index });
             WardrobeColors.Children.Add(swatch);
         }
-        for (int i = 0; i < Looks.Length; i++)
+        _collection = _draftLook.Hat / Wardrobe.PageSize;
+        for (int i = 0; i < Wardrobe.Count / Wardrobe.PageSize; i++)
         {
-            var look = Looks[i];
+            int page = i;
+            var tab = new Button { Classes = { "ghostBtn" }, Padding = new Thickness(9, 4), FontSize = 12.5 };
+            tab.Click += (_, _) => { _collection = page; ShowCollection(); };
+            WardrobeCategories.Children.Add(tab);
+        }
+        for (int i = 0; i < Wardrobe.PageSize; i++)
+        {
+            int slot = i;
             var miniature = new MascotView { Width = 84, Height = 82, IsHitTestVisible = false };
-            miniature.Apply(look, ActivityMode.Idle, true);
             var button = new Button
             {
                 Classes = { "presetBtn" }, Padding = new Thickness(2,0,2,9),
@@ -63,12 +72,13 @@ public partial class SettingsWindow
                 Content = new StackPanel { Children = { miniature, new TextBlock { TextAlignment = TextAlignment.Center } } }
             };
             Grid.SetColumn(button, i);
-            button.Click += (_, _) => SelectLook(look);
+            button.Click += (_, _) => SelectLook(Wardrobe.Preset(PresetIndex(slot)));
             WardrobeSets.Children.Add(button);
         }
         WardrobeHat.SelectionChanged += (_, _) => ReadLook();
         WardrobeCoat.SelectionChanged += (_, _) => ReadLook();
         WardrobeStill.IsCheckedChanged += (_, _) => ReadLook();
+        WardrobeShare.IsCheckedChanged += (_, _) => ReadLook();
         WardrobeApply.Click += (_, _) => SaveLook(true);
         WardrobeClassic.Click += (_, _) => SaveLook(false);
         WardrobePreview.PointerPressed += (_, _) => WardrobePreview.Greet();
@@ -99,28 +109,44 @@ public partial class SettingsWindow
         WardrobeHatLabel.Text = I18n.T("wardrobe.hat");
         WardrobeCoatLabel.Text = I18n.T("wardrobe.coat");
         WardrobeStill.Content = I18n.T("wardrobe.still");
+        WardrobeShare.Content = I18n.T("wardrobe.share");
         WardrobeSetsLabel.Text = I18n.T("wardrobe.setsLabel");
         WardrobeApply.Content = I18n.T("wardrobe.apply");
         WardrobeClassic.Content = I18n.T("wardrobe.classic");
         _colorNames = I18n.T("wardrobe.colors").Split('|');
-        var names = I18n.T("wardrobe.sets").Split('|');
+        ShowCollection();
         for (int i = 0; i < WardrobeColors.Children.Count; i++)
         {
             var swatch = WardrobeColors.Children[i];
             ToolTip.SetTip(swatch, _colorNames[i]);
             AutomationProperties.SetName(swatch, _colorNames[i]);
         }
-        for (int i = 0; i < WardrobeSets.Children.Count; i++)
-        {
-            var button = (Button)WardrobeSets.Children[i];
-            var panel = (StackPanel)button.Content!;
-            ((TextBlock)panel.Children[1]).Text = names[i];
-            AutomationProperties.SetName(button, names[i]);
-        }
         _updatingLook = true;
         WardrobeHat.ItemsSource = I18n.T("wardrobe.hats").Split('|');
         WardrobeCoat.ItemsSource = I18n.T("wardrobe.coats").Split('|');
         SelectLook(_draftLook);
+    }
+
+    private void ShowCollection()
+    {
+        var categories = I18n.T("wardrobe.categories").Split('|');
+        for (int i = 0; i < WardrobeCategories.Children.Count; i++)
+        {
+            var tab = (Button)WardrobeCategories.Children[i];
+            tab.Content = categories[i];
+            tab.Background = UiTheme.B(i == _collection ? ThemeToken.BgNavChecked : ThemeToken.BgControl);
+            tab.BorderBrush = UiTheme.B(i == _collection ? ThemeToken.Accent : ThemeToken.LineControl);
+        }
+        var names = I18n.T("wardrobe.sets").Split('|');
+        for (int i = 0; i < WardrobeSets.Children.Count; i++)
+        {
+            var button = (Button)WardrobeSets.Children[i];
+            var panel = (StackPanel)button.Content!;
+            ((MascotView)panel.Children[0]).Apply(Wardrobe.Preset(PresetIndex(i)), ActivityMode.Idle, true);
+            ((TextBlock)panel.Children[1]).Text = names[PresetIndex(i)];
+            AutomationProperties.SetName(button, names[PresetIndex(i)]);
+        }
+        RefreshWardrobePreview();
     }
 
     private void ReadLook()
@@ -154,12 +180,12 @@ public partial class SettingsWindow
         for (int i = 0; i < WardrobeSets.Children.Count; i++)
         {
             var button = (Button)WardrobeSets.Children[i];
-            button.BorderBrush = UiTheme.B(_draftLook == Looks[i] ? ThemeToken.Accent : ThemeToken.LineControl);
-            button.Background = UiTheme.B(_draftLook == Looks[i] ? ThemeToken.BgNavChecked : ThemeToken.BgControl);
+            button.BorderBrush = UiTheme.B(_draftLook == Wardrobe.Preset(PresetIndex(i)) ? ThemeToken.Accent : ThemeToken.LineControl);
+            button.Background = UiTheme.B(_draftLook == Wardrobe.Preset(PresetIndex(i)) ? ThemeToken.BgNavChecked : ThemeToken.BgControl);
         }
         var saved = App.Controller.Bubble?.CurrentAppearance;
         string status = saved == null ? "absent" :
-            saved.Look != _draftLook || saved.Still != still ? "draft" : saved.Enabled ? "active" : "original";
+            saved.Look != _draftLook || saved.Still != still || saved.Share != (WardrobeShare.IsChecked == true) ? "draft" : saved.Enabled ? "active" : "original";
         WardrobeStatus.Text = I18n.T("wardrobe." + (_wardrobeMessage ?? status));
     }
 
@@ -167,7 +193,7 @@ public partial class SettingsWindow
     {
         var bubble = App.Controller.Bubble;
         _wardrobeMessage = bubble == null ? "absent" :
-            bubble.TryApplyMascot(new(enabled, _draftLook, WardrobeStill.IsChecked == true)) ? null : "busy";
+            bubble.TryApplyMascot(new(enabled, _draftLook, WardrobeStill.IsChecked == true, WardrobeShare.IsChecked == true)) ? null : "busy";
         RefreshWardrobePreview();
     }
 }

@@ -23,14 +23,14 @@ public partial class BubbleWindow
     {
         var (cx, cy, w) = BubbleLayout();
         const double m = LanPeerBubbleOptions.EdgeMargin;
-        var vx = cx + _rootShift.X;
-        var vy = cy + _rootShift.Y;
+        var vx = cx + _peerShift.X;
+        var vy = cy + _peerShift.Y;
         var left = -vx + m;
         var right = w - vx - m;
         var top = -vy + m;
         var bottom = LanPeerBubbleOptions.ExpandedMaxBottom;
         // Windows 的 PixelPoint/WorkingArea 为物理像素需按缩放换算；macOS 为点单位（与贴边逻辑一致）
-        var scale = OperatingSystem.IsMacOS() ? 1.0 : RenderScaling;
+        var scale = DesktopScale;
         var centerPx = new PixelPoint(Position.X + (int)Math.Round(vx * scale), Position.Y + (int)Math.Round(vy * scale));
         var screen = Screens.All.FirstOrDefault(s => s.WorkingArea.Contains(centerPx)) ?? Screens.Primary;
         if (screen is not null)
@@ -46,5 +46,5 @@ public partial class BubbleWindow
 
     /// <summary>指针是否仍在主球或伙伴气泡区域内。</summary>
     private bool IsPointerInPeerZone() =>
-        this.FindControl<Panel>("Root")!.IsPointerOver || _peerLayer.IsPointerOver || _peerHoverLayer.IsPointerOver;
+        this.FindControl<Panel>("Root")!.IsPointerOver || _peerLayer.IsPointerOver;
 }

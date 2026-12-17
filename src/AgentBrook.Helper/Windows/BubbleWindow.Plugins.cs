@@ -16,6 +16,9 @@ public partial class BubbleWindow
 {
     private readonly System.Collections.Generic.List<(Image Img, double X, double Y)> _pluginIconHosts = [];
 
+    private (double, double) _pluginCenter;
+    private (string, string, DateTime)[] _pluginLayout = [];
+
     /// <summary>重建上半圈插件图标（启停/装卸/换图标后调用；PointerEntered 时也会自动刷新）。</summary>
     public void RefreshPluginOrbit()
     {
@@ -24,12 +27,15 @@ public partial class BubbleWindow
         {
             return;
         }
-        layer.Children.Clear();
-        _pluginIconHosts.Clear();
 
         var pm = App.Controller.Agent?.PluginManager;
         if (pm is null)
         {
+            if (_pluginIconHosts.Count == 0) return;
+            _pluginLayout = [];
+            layer.Children.Clear();
+            _pluginIconHosts.Clear();
+            UpdateClickThroughRegion();
             return;
         }
 
@@ -49,12 +55,14 @@ public partial class BubbleWindow
                 items.Add((id, id, path));
             }
         }
-        if (items.Count == 0)
-        {
-            return;
-        }
-
         var (cx, cy, _) = BubbleLayout();
+        var layout = items.Select(item => (item.Id, item.Path, File.GetLastWriteTimeUtc(item.Path))).ToArray();
+        if (_pluginCenter == (cx, cy) && _pluginLayout.SequenceEqual(layout)) return;
+        _pluginCenter = (cx, cy);
+        _pluginLayout = layout;
+        layer.Children.Clear();
+        _pluginIconHosts.Clear();
+
         // 半径贴气泡上沿（=54：图标中心在气泡边缘上，略压边）：窗口顶部偏移仅 24px，
         // 半径过大图标会超出窗口被裁剪（真机"看不到图标"案例）
         var r = BubbleHalf + 6;
@@ -96,6 +104,7 @@ public partial class BubbleWindow
             layer.Children.Add(img);
             _pluginIconHosts.Add((img, x, y));
         }
+        UpdateClickThroughRegion();
     }
 
     private PluginSettingsDialog? _pluginSettingsDialog;

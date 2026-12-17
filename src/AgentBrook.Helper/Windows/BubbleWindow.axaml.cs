@@ -47,7 +47,6 @@ public partial class BubbleWindow : Window
     /// <summary>伙伴气泡：局域网在线已配对 Helper 头像（状态/布局/动画见 LanPeerBubbles.cs）。</summary>
     private readonly LanPeerBubbleController _peerBubbles;
     private readonly Canvas _peerLayer;
-    private readonly Canvas _peerHoverLayer;
 
     public BubbleWindow()
     {
@@ -65,9 +64,7 @@ public partial class BubbleWindow : Window
         _root = this.FindControl<Panel>("Root")!;   // 语音长按判定（Voice partial）与拖拽共用
         var root = _root;
         _peerLayer = this.FindControl<Canvas>("PeerLayer")!;
-        _peerHoverLayer = this.FindControl<Canvas>("PeerHoverLayer")!;
         _peerLayer.RenderTransform = _peerShift;
-        _peerHoverLayer.RenderTransform = _peerHoverShift;
 
         // 磁吸贴边：把 XAML 的纯缩放变换升级为「缩放+平移」组合，平移量由贴边逻辑驱动
         // （Root 与 OrbitLayer 必须同步平移，轨道图标才能跟着气泡一起半隐/滑出；
@@ -119,7 +116,7 @@ public partial class BubbleWindow : Window
         root.PointerExited += (_, _) => ScheduleDockCollapse();
 
         // 伙伴气泡：主球与头像区域视为同一交互区，在两者间移动不会误收拢
-        _peerBubbles = new LanPeerBubbleController(_peerLayer, _peerHoverLayer, PeerCenter, PeerExpandBounds,
+        _peerBubbles = new LanPeerBubbleController(_peerLayer, PeerCenter, PeerExpandBounds,
             IsPointerInPeerZone, App.A2A.Controller);
         _peerBubbles.FootprintChanged += () =>
         {
@@ -136,28 +133,25 @@ public partial class BubbleWindow : Window
         {
             try
             {
-                BeginMoveDrag(e);
+                StartBubbleDrag(e);
             }
             catch
             {
                 // 拖动不可用时忽略，不影响头像交互
             }
         };
-        root.PointerEntered += (_, _) => _peerBubbles.OnPointerEntered();
+        root.PointerEntered += (_, _) => _peerBubbles.OnPointerEntered(false, false);
         root.PointerExited += (_, _) => _peerBubbles.OnPointerExited();
-        foreach (var layer in new[] { _peerLayer, _peerHoverLayer })
+        _peerLayer.PointerEntered += (_, e) =>
         {
-            layer.PointerEntered += (_, _) =>
-            {
-                _collapseTimer?.Stop();
-                _peerBubbles.OnPointerEntered();
-            };
-            layer.PointerExited += (_, _) =>
-            {
-                _peerBubbles.OnPointerExited();
-                ScheduleDockCollapse();
-            };
-        }
+            _collapseTimer?.Stop();
+            _peerBubbles.OnPointerEntered(true, e.GetCurrentPoint(_peerLayer).Properties.IsLeftButtonPressed);
+        };
+        _peerLayer.PointerExited += (_, _) =>
+        {
+            _peerBubbles.OnPointerExited();
+            ScheduleDockCollapse();
+        };
         Closed += (_, _) => _peerBubbles.Dispose();
 
         // 气泡下方内容（过程卡/提示卡）加入后 Bounds 才在布局完成时生效；逐次布局监听，尺寸变化即刷新命中区
@@ -209,10 +203,19 @@ public partial class BubbleWindow : Window
     private void InitializeComponent() => AvaloniaXamlLoader.Load(this);
 
     // ───────────────────────── 按住拖动 / 双击开窗 / 长按语音（doc/Voice/06） ─────────────────────────
+    private PixelPoint? _dragStart;
+
+    private void StartBubbleDrag(PointerPressedEventArgs e)
+    {
+        _dragStart = Position;
+        StopDockSlide();
+        BeginMoveDrag(e);
+    }
+
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        StopDockSlide();   // 用户抓取气泡：终止滑动动画
+        _dragStart = null;
         var point = e.GetCurrentPoint(this);
         if (!point.Properties.IsLeftButtonPressed)
         {
@@ -239,7 +242,7 @@ public partial class BubbleWindow : Window
         }
 
         // 非本体（插件图标/伙伴层等）：保留旧的立即原生拖拽行为
-        BeginMoveDrag(e);
+        StartBubbleDrag(e);
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
@@ -250,10 +253,13 @@ public partial class BubbleWindow : Window
             return;   // 录音收尾：转写填输入框，不做磁吸/存位
         }
         VoicePressEnded();         // 未进语音：清理挂起的长按判定
-        ApplyEdgeMagnet();   // 磁吸：靠近左右上边缘自动贴边半隐；越界（含下方）弹回可视区
+        var start = _dragStart;
+        _dragStart = null;
+        if (start is null || start.Value == Position) return;
+        ApplyEdgeMagnet();
         EnsureAutoHeight();        // 拖动结束：拖动期间若高度被固定则恢复自适应
         _peerBubbles.Relayout();   // 位置变化后按新屏幕边界重算展开布局
-        SavePosition();      // 拖动/点击结束：记录贴边后的位置
+        SavePosition();      // 拖动结束：记录贴边后的位置
     }
 
     private void OnMenuOpenChat(object? sender, RoutedEventArgs e) => _controller.ShowConversation();

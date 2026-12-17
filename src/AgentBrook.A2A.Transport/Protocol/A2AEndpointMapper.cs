@@ -35,7 +35,13 @@ public static class A2AEndpointMapper
 
         api.MapGet("/profile", async () => await host.Pairing.GetProfileAsync());
         api.MapGet("/presence", () => host.Presence.GetLocalPresence());
-        api.MapPost("/presence/heartbeat", async (PresenceDto dto) => await host.Presence.ReceiveHeartbeatAsync(dto));
+        api.MapPost("/presence/heartbeat", async (HttpContext context, PresenceDto dto) =>
+        {
+            if (context.Items["A2AAuthenticatedNodeId"] is not string sender || sender != dto.NodeId)
+                return Results.Unauthorized();
+            await host.Presence.ReceiveHeartbeatAsync(dto);
+            return Results.Ok();
+        });
         api.MapPost("/sessions/{sessionId}/events", async (string sessionId, [FromBody] List<SessionEventDto> events, CancellationToken ct = default) => await extensions.AppendRemoteEventsAsync(sessionId, events, ct));
         api.MapGet("/sessions/{sessionId}/events", async (string sessionId, long afterSequence = 0, CancellationToken ct = default) => await extensions.ReadEventsAsync(sessionId, afterSequence, ct));
         api.MapPost("/groups/{groupId}/events", async (string groupId, [FromBody] List<SessionEventDto> events, CancellationToken ct = default) => await extensions.AppendRemoteGroupEventsAsync(groupId, events, ct));

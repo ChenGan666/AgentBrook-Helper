@@ -107,7 +107,7 @@ public partial class BubbleWindow
         {
             try
             {
-                BeginMoveDrag(args);
+                StartBubbleDrag(args);
                 return;
             }
             catch
@@ -117,6 +117,7 @@ public partial class BubbleWindow
         }
         _voiceManualDrag = true;
         _voiceManualDragOrigin = Position;
+        _dragStart = Position;
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)

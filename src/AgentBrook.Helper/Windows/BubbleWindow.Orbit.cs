@@ -138,7 +138,6 @@ public partial class BubbleWindow
         _orbit.Add(new OrbitItem(tool, chip));
         _orbitLayer.Children.Add(chip);
         LayoutOrbit();
-        UpdateWindowLayoutMode();   // 有轨道时退出紧凑模式；必须在入列之后调用——退出判定基于"轨道非空"，放前面首个图标会拿到空轨道而留在紧凑窗口，轨道图标被窗口边缘裁剪
         StartOrbitTimer();
     }
 
@@ -203,7 +202,6 @@ public partial class BubbleWindow
         _orbit.Add(new OrbitItem(key, chip));
         _orbitLayer.Children.Add(chip);
         LayoutOrbit();
-        UpdateWindowLayoutMode();
         StartOrbitTimer();
     }
 
@@ -254,7 +252,6 @@ public partial class BubbleWindow
         _orbitLayer.Children.Add(glyph);
         _workerChips[worker] = glyph;
         LayoutOrbit();
-        UpdateWindowLayoutMode();
         StartOrbitTimer();
     }
 
@@ -336,7 +333,6 @@ public partial class BubbleWindow
         LayoutOrbit();
         StopOrbitTimerIfEmpty();
         _ = FadeOutAndRemove(item.Chip, _orbitLayer);
-        UpdateWindowLayoutMode();   // 轨道清空后可回到紧凑模式
     }
 
     /// <summary>渐隐动画（320ms 透明度 1→0）结束后把芯片从轨道画布移除。
@@ -383,7 +379,6 @@ public partial class BubbleWindow
         {
             _ = FadeOutAndRemove(chip, _orbitLayer);   // 回合结束同样渐隐收场
         }
-        UpdateWindowLayoutMode();   // 轨道清空后可回到紧凑模式
     }
 
     /// <summary>按启动顺序绕圆排布：相位 0 时第一个在正上方，后续顺时针均分。按各芯片自身尺寸居中（worker 芯片 26 略大于工具芯片 20）。</summary>

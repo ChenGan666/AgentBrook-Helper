@@ -153,6 +153,7 @@ public sealed class A2AExtensionController : IAsyncDisposable
             var host = await Task.Run(() => new A2AHost(options), cancellationToken);
             _host = host;
             host.ProfileProvider = GetProfile;
+            host.Presence.MascotProvider = () => _publishedMascot;
             // 收到对端普通消息 → 隔离 Agent 自动处理并回传（可在配置中关闭）。
             host.PeerMessageReceived += args =>
             {
@@ -409,6 +410,16 @@ public sealed class A2AExtensionController : IAsyncDisposable
         Changed?.Invoke();
     }
 
+    // UI publishes only applied outfits. No navigation or controls on networking threads.
+    private volatile PeerMascot _publishedMascot = new(1, 0, 0, 0);
+
+    internal void PublishMascot(MascotLab.Outfit? look)
+    {
+        _publishedMascot = look is not null && MascotLab.Wardrobe.Valid(look)
+            ? new PeerMascot(1, look.Body, look.Hat, look.Coat)
+            : new PeerMascot(1, 0, 0, 0);
+    }
+
     public PeerProfile GetProfile()
     {
         var models = _assistant.Ready && !string.IsNullOrWhiteSpace(_assistant.Agent!.CurrentModel)
@@ -420,6 +431,7 @@ public sealed class A2AExtensionController : IAsyncDisposable
         {
             NodeId = NodeId,
             DisplayName = string.IsNullOrWhiteSpace(Config.DisplayName) ? AssistantIdentity.Current : Config.DisplayName,
+            Mascot = _publishedMascot,
             Icon = Views.PeerIconCodec.ToWire(Config.Icon),   // img: → data-URL
             AgentVersion = "Helper 3.0",
             Platform = Environment.OSVersion.ToString(),
@@ -982,6 +994,7 @@ public sealed class A2AExtensionController : IAsyncDisposable
                     {
                         _profileFetchAt[peer.NodeId] = DateTimeOffset.UtcNow;
                         var profile = await host.Client.GetProfileAsync(new Uri(endpoint), cancellationToken);
+                        if (profile.NodeId != peer.NodeId) throw new InvalidDataException("Profile node mismatch.");
                         if (!string.IsNullOrWhiteSpace(profile.DisplayName)) peer.DisplayName = profile.DisplayName;
                         if (!string.IsNullOrWhiteSpace(profile.Icon)) peer.Icon = profile.Icon;
                         peer.ProfileJson = JsonSerializer.Serialize(profile.ToCore());
@@ -1060,6 +1073,7 @@ public sealed class A2AExtensionController : IAsyncDisposable
             var endpoint = peer?.Endpoints.FirstOrDefault(IsUsableEndpoint);
             if (peer is null || endpoint is null) return;
             var profile = await host.Client.GetProfileAsync(new Uri(endpoint), cancellationToken);
+            if (profile.NodeId != peer.NodeId) return;
             if (!string.IsNullOrWhiteSpace(profile.DisplayName)) peer.DisplayName = profile.DisplayName;
             if (!string.IsNullOrWhiteSpace(profile.Icon)) peer.Icon = profile.Icon;
             peer.ProfileJson = JsonSerializer.Serialize(profile.ToCore());

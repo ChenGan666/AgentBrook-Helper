@@ -19,6 +19,7 @@ public sealed class ProfileDto
     public List<SkillDescriptor> Skills { get; set; } = new();
     public PeerLimits Limits { get; set; } = new();
     public ReputationSummary? ReputationSummary { get; set; }
+    public PeerMascot? Mascot { get; set; }
     public long ProfileVersion { get; set; }
 
     public PeerProfile ToCore() => new()
@@ -33,6 +34,7 @@ public sealed class ProfileDto
         Skills = Skills,
         Limits = Limits,
         ReputationSummary = ReputationSummary,
+        Mascot = Mascot,
         ProfileVersion = ProfileVersion
     };
 
@@ -48,6 +50,7 @@ public sealed class ProfileDto
         Skills = profile.Skills,
         Limits = profile.Limits,
         ReputationSummary = profile.ReputationSummary,
+        Mascot = profile.Mascot,
         ProfileVersion = profile.ProfileVersion
     };
 }
@@ -65,6 +68,7 @@ public sealed class PresenceDto
     public MoodState? Mood { get; set; }
     public PresenceLoad Load { get; set; } = new();
     public int ActiveGroupCount { get; set; }
+    public PeerMascot? Mascot { get; set; }
     public long ProfileVersion { get; set; }
 
     public PresenceSnapshot ToCore() => new()
@@ -79,6 +83,7 @@ public sealed class PresenceDto
         Mood = Mood,
         Load = Load,
         ActiveGroupCount = ActiveGroupCount,
+        Mascot = Mascot,
         ProfileVersion = ProfileVersion
     };
 
@@ -94,6 +99,7 @@ public sealed class PresenceDto
         Mood = snapshot.Mood,
         Load = snapshot.Load,
         ActiveGroupCount = snapshot.ActiveGroupCount,
+        Mascot = snapshot.Mascot,
         ProfileVersion = snapshot.ProfileVersion
     };
 }

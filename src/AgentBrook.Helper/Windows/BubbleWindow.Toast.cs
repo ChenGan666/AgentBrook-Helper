@@ -219,6 +219,7 @@ public partial class BubbleWindow
         var top = _peerBubbles?.HasPeers == true
             ? Math.Max(defaultTop, 72 + LanPeerBubbleOptions.CollapsedArcRadius + LanPeerBubbleOptions.CollapsedSize / 2 + 6)
             : defaultTop;
+        top = Math.Max(top, _peerLayer.MinHeight);
         if (Math.Abs(_bottomStack.Margin.Top - top) > 0.1)
         {
             // 底部留 8：卡片圆角不贴着窗口下缘（窗口高度随内容自适应）

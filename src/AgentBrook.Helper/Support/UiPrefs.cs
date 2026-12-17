@@ -49,6 +49,12 @@ internal static class UiPrefs
     /// <summary>工作区覆盖变更后清除目录缓存（重启应用后整体生效，此处理保证保存后同会话读写一致）。</summary>
     public static void InvalidateWorkspaceDirCache() => _dir = null;
 
+    public static bool Exists(string file)
+    {
+        try { return File.Exists(Path.Combine(WorkspaceDir(), file)); }
+        catch { return true; } // Do not replace a preference when its workspace is inaccessible.
+    }
+
     public static T? Load<T>(string file) where T : class
     {
         try
