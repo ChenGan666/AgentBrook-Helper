@@ -422,7 +422,10 @@
                         <DataTemplate x:DataType="local:MentionItem">
                             <Panel>
                                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                    <views:PeerIconView Icon="{Binding Icon}" Size="15" VerticalAlignment="Center"/>
+                                    <Panel Width="24" Height="24">
+                                        <views:A2AAvatarView IsVisible="{Binding IsPeer}" Look="{Binding Avatar.Look}" Portrait="{Binding Avatar.Portrait}"/>
+                                        <TextBlock IsVisible="{Binding !IsPeer}" Text="{Binding Icon}" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Panel>
                                     <TextBlock Text="{Binding Display}" FontSize="13.5" Foreground="{DynamicResource AbBrush.TextMain}" VerticalAlignment="Center"/>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Right" VerticalAlignment="Center">

@@ -411,18 +411,18 @@ public sealed class A2AAgentTools
             : $"⚠️ 日报被拒绝：{string.Join("；", receipt?.Errors ?? ["未知错误"])}";
     }
 
-    private static List<(string Name, string Icon, bool Online)>? _mentionCache;
+    private static List<(string Name, LanPeerInfo Info, bool Online)>? _mentionCache;
     private static DateTimeOffset _mentionCacheAt = DateTimeOffset.MinValue;
 
     /// <summary>输入框 @ 选择器数据源：已配对 Helper 的名称、图标与在线状态。
     /// 短缓存避免每次击键都扫节点库；A2A 未启动或枚举失败时返回空表（弹层只剩 @全部）。</summary>
-    public static List<(string Name, string Icon, bool Online)> GetMentionablePeers()
+    internal static List<(string Name, LanPeerInfo Info, bool Online)> GetMentionablePeers()
     {
         if (_mentionCache is not null && DateTimeOffset.Now - _mentionCacheAt < TimeSpan.FromSeconds(2))
         {
             return _mentionCache;
         }
-        var list = new List<(string, string, bool)>();
+        var list = new List<(string, LanPeerInfo, bool)>();
         try
         {
             var host = App.A2A?.Controller?.Host;
@@ -436,7 +436,12 @@ public sealed class A2AAgentTools
                 {
                     presences.TryGetValue(p.NodeId, out var presence);
                     var online = presence?.Availability is PresenceAvailability.Online or PresenceAvailability.Away;
-                    list.Add((p.DisplayName ?? p.NodeId, p.Icon ?? "🤖", online));
+                    var mascot = LanPeerInfo.ResolveMascot(p, presence);
+                    var name = p.DisplayName ?? p.NodeId;
+                    list.Add((name, new LanPeerInfo(p.NodeId, name, LanPeerInfo.ResolveLook(mascot), "")
+                    {
+                        Portrait = MascotPortrait.FromPeer(p, mascot)
+                    }, online));
                 }
             }
         }

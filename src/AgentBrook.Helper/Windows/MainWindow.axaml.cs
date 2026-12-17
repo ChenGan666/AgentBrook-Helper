@@ -33,8 +33,9 @@ public enum MentionItemKind
 }
 
 /// <summary>提记弹层条目：InsertText 是写进输入框、供大模型识别路由的文本（@名称 / #群名）。</summary>
-public sealed record MentionItem(string Display, string InsertText, string Icon, MentionItemKind Kind, bool Online, string StatusText)
+public sealed record MentionItem(string Display, string InsertText, string Icon, MentionItemKind Kind, bool Online, string StatusText, A2AAvatar? Avatar = null)
 {
+    public bool IsPeer => Kind == MentionItemKind.Peer;
     public IBrush StatusBrush => Kind switch
     {
         MentionItemKind.All => AllBrush,
@@ -453,6 +454,12 @@ public partial class MainWindow : Window
 
             // @ 提记：文本/光标变化时重算弹层（输入、删改、光标移出记号都会收起）
             _mentionPopup = this.FindControl<Popup>("MentionPopup");
+            if (_mentionPopup is not null)
+                _mentionPopup.Closed += (_, _) =>
+                {
+                    foreach (var avatar in _mentionAvatars.Values) avatar.Dispose();
+                    _mentionAvatars.Clear();
+                };
             _mentionList = this.FindControl<ListBox>("MentionList");
             if (_mentionList is not null)
             {
@@ -3447,6 +3454,16 @@ public partial class MainWindow : Window
         return true;
     }
 
+    private readonly Dictionary<string, A2AAvatar> _mentionAvatars = new(StringComparer.Ordinal);
+
+    private A2AAvatar MentionAvatar(LanPeerInfo peer)
+    {
+        if (!_mentionAvatars.TryGetValue(peer.NodeId, out var avatar))
+            _mentionAvatars[peer.NodeId] = avatar = new A2AAvatar();
+        avatar.Update(peer.Look, peer.Portrait);
+        return avatar;
+    }
+
     // ───────────────────────── 输入框 @ 提记（呼出已配对 Helper） ─────────────────────────
     /// <summary>文本/光标变化后重算提记弹层：光标处于活跃 @/# 记号中则按触发符构建列表（@=Helper、#=群组）并弹出，否则收起。</summary>
     private void UpdateMentionPopup()
@@ -3476,7 +3493,7 @@ public partial class MainWindow : Window
                 items.AddRange(A2AAgentTools.GetMentionablePeers()
                     .Where(p => p.Name.Contains(filter, StringComparison.OrdinalIgnoreCase))
                     .OrderByDescending(p => p.Online)
-                    .Select(p => new MentionItem($"@{p.Name}", $"@{p.Name}", p.Icon, MentionItemKind.Peer, p.Online, p.Online ? "在线" : "离线")));
+                    .Select(p => new MentionItem($"@{p.Name}", $"@{p.Name}", "", MentionItemKind.Peer, p.Online, p.Online ? "在线" : "离线", MentionAvatar(p.Info))));
                 break;
 
             case '#':
