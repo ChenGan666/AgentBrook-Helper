@@ -128,9 +128,7 @@
           <TextBox x:Name="NameBox" Text="Brook"/>
           <Button x:Name="NameGenBtn" Grid.Column="1" Classes="primaryBtn" Content="取名" MinWidth="72"/>
         </Grid>
-        <TextBlock x:Name="S1IconLabel" Classes="formLabel" Text="选择图标"/>
-        <WrapPanel x:Name="IconGrid" MaxWidth="420"/>
-        <TextBlock x:Name="S1Hint" Text="名称与图标会显示在气泡、A2A 列表与对话中；点「取名」可让大模型起一个名字。" FontSize="11.5" Foreground="{DynamicResource AbBrush.TextFaintBlue}" Margin="0,4,0,0"/>
+        <TextBlock x:Name="S1Hint" Text="名称会显示在气泡、A2A 列表与对话中。" FontSize="11.5" Foreground="{DynamicResource AbBrush.TextFaintBlue}" Margin="0,4,0,0"/>
       </StackPanel>
 
       <!-- 步骤 3：语言与提示词 -->

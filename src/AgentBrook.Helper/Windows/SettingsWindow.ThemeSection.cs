@@ -4,7 +4,7 @@ using Avalonia.Controls;
 namespace AgentBrook.Helper.Windows;
 
 /// <summary>
-/// 设置 → 外观 → 界面主题（跟随系统 / 深色 / 浅色）：选择即保存并热切换，无需重启。
+/// 设置 → 常规 → 界面主题（跟随系统 / 深色 / 浅色）：选择即保存并热切换，无需重启。
 /// 独立 partial：构造函数里一行 <see cref="InitThemeSection"/> 接线，文案刷新订阅语言切换事件。
 /// </summary>
 public partial class SettingsWindow

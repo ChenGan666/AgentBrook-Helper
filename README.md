@@ -219,7 +219,7 @@ The network does more than chat. **File transfers** are chunked, SHA-256 verifie
 
 A built-in business scenario shows the pattern: Helpers acting for different departments file daily sales reports with signed, idempotent, de-duplicated submissions, aggregated by a coordinator.
 
-Paired Helpers that are online on your LAN also perch under the main bubble as small droplets of their own — up to three when collapsed, then a +N badge; rest the pointer on one for about 160 ms to fan them out into rings, and move away to tuck them back. Hover to see the name and work state (online, away, busy, waiting for user…), and click one to jump straight to your session with that Helper; they hide along with the main droplet when it docks. Each paired peer wears the outfit they picked in the Wardrobe: the desktop prefers the 128×128 portrait PNG the peer publishes (see Wardrobe), falls back to local layered artwork by outfit IDs until that image arrives, and shows the default droplet when sharing is off or the peer is unpaired. The same droplet portraits run through the A2A workspace: the local card, peer list, private-chat list, message senders, right-hand members and group @ candidates all show current outfits and tell same-name peers apart by NodeId; already-loaded history updates as outfits change without rewriting session events, and groups, @all and event-type icons stay as they are. Type @ in the main window input to summon the member picker and it shows each partner's droplet too (offline partners use cached profiles), keeping the "@all" megaphone and # group icons, filtering and Enter insertion unchanged. Icons are still not limited to emoji for identity: pick a custom image in Settings → General and crop it in the built-in avatar maker (drag to position, slider to zoom, 64×64 export) — your icon travels with your messages and remains in use for pairing and sessions.
+Paired Helpers that are online on your LAN also perch under the main bubble as small droplets of their own — up to three when collapsed, then a +N badge; rest the pointer on one for about 160 ms to fan them out into rings, and move away to tuck them back. Hover to see the name and work state (online, away, busy, waiting for user…), and click one to jump straight to your session with that Helper; they hide along with the main droplet when it docks. Each paired peer wears the outfit they picked in the Wardrobe: the desktop prefers the 128×128 portrait PNG the peer publishes (see Wardrobe), falls back to local layered artwork by outfit IDs until that image arrives, and shows the default droplet when sharing is off or the peer is unpaired. The same droplet portraits run through the A2A workspace: the local card, peer list, private-chat list, message senders, right-hand members and group @ candidates all show current outfits and tell same-name peers apart by NodeId; already-loaded history updates as outfits change without rewriting session events, and groups, @all and event-type icons stay as they are. Type @ in the main window input to summon the member picker and it shows each partner's droplet too (offline partners use cached profiles), keeping the "@all" megaphone and # group icons, filtering and Enter insertion unchanged. Droplets are now the single identity style — there is no separate avatar or icon to configure.
 
 ### Token cards: 24-hour trial, pay-as-you-go top-ups
 
@@ -233,7 +233,7 @@ How the update gets applied differs by platform. **On Windows the Helper downloa
 
 ### Light and dark themes
 
-Settings → Appearance → Interface theme decides how the whole app looks: **Follow system**, **Dark** or **Light**, each with its own icon in the dropdown. The choice applies the moment you make it — every window changes at once, with no restart — and is remembered for the next launch.
+Settings → General → Interface theme decides how the whole app looks: **Follow system**, **Dark** or **Light**, each with its own icon in the dropdown. The choice applies the moment you make it — every window changes at once, with no restart — and is remembered for the next launch. Bubble position reset also lives on the General page.
 
 Dark is the palette the Helper has always had, kept exactly as it was, and it stays the default: nothing changes for an existing installation. Light is a second, newly drawn palette — white cards, a light-gray window and sidebar — with text that stays readable on every surface. Under Follow system the app tracks the OS appearance on macOS and Windows.
 
@@ -372,7 +372,7 @@ Runtime state is generated automatically and stays out of version control:
 | `workspace/models/tts/`, `workspace/voice/tts-log.txt` | Voice-announce model files (SHA-256 verified) and announce diagnostic log (synth/play timings and error codes; never the spoken text) |
 | `workspace/.ctx-archive/` | Archive: tool results older than two user turns are folded into placeholders that carry a path, and the early conversation trimmed away during compaction is stored here too (one folder per session, retrievable with `read_file`; removed when the session is deleted) |
 | `workspace/memory/archive/` | Automatic backups taken before `memory_write` overwrites a memory file (latest 20 per file) |
-| `workspace/settings.json` | Assistant name, bubble icon, language, custom prompt, interface theme |
+| `workspace/settings.json` | Assistant name, language, custom prompt, interface theme |
 | `workspace/bubble-mascot-v1.json` | Desktop bubble wardrobe appearance (whether the droplet is active, body/hat/coat indices, still mode and whether to share the outfit with paired peers; a random preset is picked and saved on first launch) |
 | `workspace/a2a/mascot.png` | 128×128 transparent droplet portrait composed from the local outfit (synced to paired peers via the profile endpoint; not published while sharing is off or the classic bubble is active) |
 | `workspace/im/config.json` | IM channels and authorization mode (`InteractionMode`: `chat` default / `auto` auto-approve) |
@@ -459,8 +459,7 @@ AgentBrook-Helper/
         │                              hit-test/orbit/peer ring/plugins/positioning/toast/visual/voice/wardrobe),
         │                              MainWindow (stream/@-mentions/approval cards/hold-to-talk),
         │                              ModelSettingsWindow, SettingsWindow (settings, incl. Workspace Usage & Wardrobe),
-        │                              OnboardingWindow, A2ASessionWindow,
-        │                              AvatarMakerWindow, WindowBase
+        │                              OnboardingWindow, A2ASessionWindow, WindowBase
         ├── Views/                   ← conversation controls: MarkdownView (hand-written renderer),
         │                              MediaBlock, InteractionCard, ArtifactPanel (per-turn deliverables),
         │                              PeerIconView (emoji/image icons), LanPeerBubbles (peer droplet bubbles and layout),

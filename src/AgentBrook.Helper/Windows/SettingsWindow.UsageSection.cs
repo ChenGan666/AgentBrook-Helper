@@ -46,7 +46,7 @@ public partial class SettingsWindow
             if (NavUsage.IsChecked == true) ShowUsagePage();
         };
         // 切到别的导航项时收起本页：只追加订阅，不改既有的 ShowPage
-        foreach (var other in new RadioButton[] { NavGeneral, NavAppearance, NavWardrobe, NavModels, NavSkills, NavEnvironment, NavPlugins, NavIm, NavMcp })
+        foreach (var other in new RadioButton[] { NavGeneral, NavWardrobe, NavModels, NavSkills, NavEnvironment, NavPlugins, NavIm, NavMcp })
         {
             other.IsCheckedChanged += (_, _) =>
             {

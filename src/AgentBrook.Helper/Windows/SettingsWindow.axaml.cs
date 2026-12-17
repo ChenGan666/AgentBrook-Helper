@@ -96,7 +96,6 @@ public partial class SettingsWindow : WindowBase
             }
         };
         this.FindControl<Button>("AddBtn")!.Click += (_, _) => AddProvider();
-        BuildIconPicker();
         LoadPersonal();
         // 所有静态控件和个人设置均初始化后再统一刷新，避免 AXAML fallback 覆盖已翻译文案。
         OnLanguageChanged();
@@ -179,10 +178,6 @@ public partial class SettingsWindow : WindowBase
         NavGeneral.IsCheckedChanged += (_, _) =>
         {
             if (NavGeneral.IsChecked == true) ShowPage(PageGeneral);
-        };
-        NavAppearance.IsCheckedChanged += (_, _) =>
-        {
-            if (NavAppearance.IsChecked == true) ShowPage(PageAppearance);
         };
         NavModels.IsCheckedChanged += (_, _) =>
         {
@@ -270,160 +265,7 @@ public partial class SettingsWindow : WindowBase
     }
 
     // ───────────────────────── 个性化 ─────────────────────────
-    private string _selectedIcon = "Icon.Sparkle";
     private string _uiLanguage = "auto";
-    private static readonly string[] IconChoices =
-        ["Icon.Sparkle", "Icon.Settings", "Icon.Shield", "Icon.Question", "Icon.Team", "Icon.Compose", "Icon.Swap", "Icon.Send"];
-
-    private void BuildIconPicker()
-    {
-        IconPicker.Children.Clear();   // 重建前清空，避免点击后重复追加
-        foreach (var key in IconChoices)
-        {
-            var k = key;
-            var btn = new Button
-            {
-                Classes = { "presetBtn" },
-                Padding = new Avalonia.Thickness(8, 6),
-                Content = new PathIcon
-                {
-                    Width = 16, Height = 16,
-                    Data = this.TryFindResource(k, out var geo) && geo is StreamGeometry sg ? sg : null,
-                    Foreground = (k == _selectedIcon ? UiTheme.B(ThemeToken.Accent) : UiTheme.B(ThemeToken.TextOption)),
-                },
-            };
-            btn.Click += (_, _) =>
-            {
-                _selectedIcon = k;
-                BuildIconPicker();   // 重建以刷新选中态
-                // 即点即生效：保存偏好并同步气泡图形
-                AssistantIdentity.Apply(AssistantIdentity.Current, k,
-                    AssistantIdentity.Language, AssistantIdentity.CustomPrompt, AssistantIdentity.UiLanguage);
-                if (App.Current.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop
-                    && desktop.MainWindow is BubbleWindow bubble)
-                {
-                    bubble.ApplyIdentityUi();
-                }
-            };
-            btn.Tag = k;
-            IconPicker.Children.Add(btn);
-        }
-    }
-
-    private string _selectedHelperIcon = "🤖";
-    private bool _helperIconUiBuilt;
-    private Flyout? _helperIconFlyout;
-
-    /// <summary>构建 Helper 图标选择弹层（设置页一次性初始化）。84 个预设图标，带滚动条。</summary>
-    private void BuildHelperIconPicker()
-    {
-        var button = this.FindControl<Button>("HelperIconPickerButton")!;
-        var wrap = new WrapPanel { MaxWidth = 268 };
-        string[] choices =
-        [
-            // 人物与角色
-            "🤖", "🧑‍🚀", "👩‍💻", "🧑‍💻", "🧑‍💼", "🛡️", "👨‍🎤", "🕵️", "🧙", "🦸", "🧚", "👻",
-            "🧛", "🧜", "🧝", "🧞", "🤴", "👸", "🥷", "🧑‍🎨", "🧑‍🔬", "🧑‍⚕️", "🧑‍🏫", "👮",
-            // 动物
-            "🦊", "🐱", "🐶", "🐼", "🦉", "🐙", "🦁", "🐯", "🐸", "🐵", "🐳", "🦋",
-            "🐝", "🦔", "🐧", "🦅", "🦇", "🐺", "🐗", "🦌", "🐨", "🐹", "🐰", "🐭",
-            // 奇幻与器物
-            "🦄", "🚀", "⭐", "💡", "🔧", "🎭", "👑", "🌈", "🎯", "⚡", "🌊", "🍀",
-            "🔮", "💎", "🔥", "🛰️", "📡", "🔭", "🧲", "🧩", "♟️", "🥇", "🏆", "🎖️",
-            // 自然与生活
-            "🌸", "🌻", "🌙", "☕", "🍵", "🍎", "🎧", "🎨", "🏔️", "🍀", "🎈", "🎁",
-            "🌴", "🌵", "🍁", "🍉", "🍇", "🥑", "🍩", "🧊", "🛸", "🧸", "🪐", "❄️",
-            // 扩展与符号
-            "🧠", "🫶", "👍", "🙌", "💫", "✨", "☸️", "☯️", "⚛️", "🧿", "🔴", "🟢",
-            "🔵", "🟣", "🟡", "⭕", "❤️", "💙", "💚", "🧡", "💜", "🖤", "🤍", "🩵"
-        ];
-        foreach (var icon in choices)
-        {
-            var choice = icon;
-            var btn = new Button
-            {
-                Content = choice,
-                Width = 44,
-                Height = 44,
-                FontSize = 20,
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(0),
-                HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
-                VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                Background = UiTheme.B(ThemeToken.BgChip),
-                Foreground = UiTheme.B(ThemeToken.OnAccent),
-            };
-            btn.Click += (_, _) =>
-            {
-                _selectedHelperIcon = choice;
-                SetHelperIconPreview(button, choice);
-                _helperIconFlyout?.Hide();
-                _ = ApplyHelperIconAsync(choice);
-            };
-            wrap.Children.Add(btn);
-        }
-        // 「自定义」入口：固定于弹层底部（不进滚动区）；本地图片 → 头像制作器裁切 64×64 PNG → img: 图标
-        var customBtn = new Button
-        {
-            Content = "🖼️ " + I18n.T("ui.avatar.custom"),
-            Height = 40,
-            FontSize = 14,
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(0),
-            Margin = new Thickness(0, 6, 0, 0),
-            HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
-            VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
-            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
-            Background = UiTheme.B(ThemeToken.Accent),
-            Foreground = UiTheme.B(ThemeToken.OnAccent),
-        };
-        customBtn.Click += async (_, _) =>
-        {
-            _helperIconFlyout?.Hide();
-            var maker = new AvatarMakerWindow();
-            await maker.ShowDialog(this);
-            if (maker.ResultIcon is { } icon)
-            {
-                _selectedHelperIcon = icon;
-                SetHelperIconPreview(button, icon);
-                _ = ApplyHelperIconAsync(icon);
-            }
-        };
-        // 弹层结构：emoji 网格滚动 + 底部固定「自定义」按钮
-        var scroll = new ScrollViewer
-        {
-            Content = wrap,
-            MaxHeight = 390,
-            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
-            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
-        };
-        var panel = new StackPanel { MaxWidth = 268 };
-        panel.Children.Add(scroll);
-        panel.Children.Add(customBtn);
-        _helperIconFlyout = new Flyout { Content = panel };
-        button.Flyout = _helperIconFlyout;   // 附加后点击按钮自动弹出
-    }
-
-    /// <summary>Helper 图标按钮预览：emoji 直显；img: 图片经 PeerIconView 渲染。</summary>
-    private static void SetHelperIconPreview(Button button, string icon)
-    {
-        button.Content = new Views.PeerIconView { Icon = icon, Size = 18 };
-    }
-
-    private async Task ApplyHelperIconAsync(string icon)
-    {
-        var controller = App.A2A?.Controller;
-        if (controller is null) return;
-        try
-        {
-            await controller.ApplyIconAsync(icon);
-            Hint(I18n.T("ui.helper.value.2", Views.PeerIconCodec.ForText(icon)));
-        }
-        catch (Exception ex)
-        {
-            Hint(I18n.T("ui.helper.value", ex.Message));
-        }
-    }
 
     private void LoadPersonal()
     {
@@ -446,18 +288,6 @@ public partial class SettingsWindow : WindowBase
             "id" => 3,
             _ => 0,
         };
-        _selectedIcon = AssistantIdentity.BubbleIcon;
-        BuildIconPicker();
-
-        // Helper 图标（A2A 对外展示）：读取当前配置并构建选择弹层（仅初始化一次）。
-        _selectedHelperIcon = App.A2A?.Controller.Config.Icon ?? "🤖";
-        var helperIconBtn = this.FindControl<Button>("HelperIconPickerButton")!;
-        SetHelperIconPreview(helperIconBtn, _selectedHelperIcon);
-        if (!_helperIconUiBuilt)
-        {
-            _helperIconUiBuilt = true;
-            BuildHelperIconPicker();
-        }
     }
 
     private async Task SavePersonalAsync()
@@ -471,7 +301,7 @@ public partial class SettingsWindow : WindowBase
         var uiLang = (this.FindControl<ComboBox>("UiLanguageBox")!.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "auto";
         _uiLanguage = uiLang;
         var prompt = this.FindControl<TextBox>("CustomPromptBox")!.Text?.Trim() ?? "";
-        AssistantIdentity.Apply(name, _selectedIcon, lang, prompt, _uiLanguage);
+        AssistantIdentity.Apply(name, AssistantIdentity.BubbleIcon, lang, prompt, _uiLanguage);
 
         // 同步更新 A2A 对外显示名，使对方 Helper 的 Peers 列表也能看到新名称
         try
@@ -512,7 +342,6 @@ public partial class SettingsWindow : WindowBase
         RefreshWardrobePreview();
         if (page == PageWardrobe) SettingsContentScroll.Offset = default;
         PageGeneral.IsVisible = page == PageGeneral;
-        PageAppearance.IsVisible = page == PageAppearance;
         PageModels.IsVisible = page == PageModels;
         PageSkills.IsVisible = page == PageSkills;
         PageEnvironment.IsVisible = page == PageEnvironment;
@@ -1307,8 +1136,6 @@ public partial class SettingsWindow : WindowBase
         if (ph is not null) ph.Text = I18n.T("ui.quick.add.templates");
         var ng = this.FindControl<TextBlock>("NavGeneralText");
         if (ng is not null) ng.Text = I18n.T("ui.general");
-        var na = this.FindControl<TextBlock>("NavAppearanceText");
-        if (na is not null) na.Text = I18n.T("ui.appearance");
         var nm = this.FindControl<TextBlock>("NavModelsText");
         if (nm is not null) nm.Text = I18n.T("ui.models");
         var ngs = this.FindControl<TextBlock>("NavGroupSystem");
@@ -1415,9 +1242,6 @@ public partial class SettingsWindow : WindowBase
                 items[k].Content = names[k];
             }
         }
-        SetT("AppearanceTitle", "ui.appearance");
-        SetT("AppearanceDesc", "ui.personalize.the.floating.bubble");
-        SetT("LabelBubbleIcon", "ui.bubble.icon");
         SetT("LabelBubblePos", "ui.bubble.position");
         var resetPosBtn = this.FindControl<Button>("ResetPosBtn");
         if (resetPosBtn is not null) resetPosBtn.Content = I18n.T("ui.reset.to.default.position.top.right");

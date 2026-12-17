@@ -23,13 +23,6 @@ namespace AgentBrook.Helper.Windows;
 /// </summary>
 public partial class OnboardingWindow : WindowBase
 {
-    /// <summary>向导用 Helper 图标（emoji 子集，完整 84 个在设置页可选）。</summary>
-    private static readonly string[] IconChoices =
-    [
-        "🤖", "🧑‍🚀", "🦊", "🐱", "🐼", "🦉", "🦄", "🚀", "⭐", "💡", "🎯", "⚡",
-        "🧠", "🔮", "🔥", "🛸", "👑", "🌈", "🍀", "💎", "🎧", "🧩", "✨", "🌏",
-    ];
-
     private static OnboardingWindow? _current;
 
     public static OnboardingWindow ShowSingle()
@@ -46,7 +39,6 @@ public partial class OnboardingWindow : WindowBase
     }
 
     private int _step;
-    private string _icon = "🦊";
     private string? _loadedProviderName;
     private bool _providerSaved;   // 步骤 1 的大模型是否已落盘（取名按钮依赖它激活模型）
     private string? _trialKey;     // 试用卡 Key（申请成功后填充）
@@ -59,8 +51,6 @@ public partial class OnboardingWindow : WindowBase
     {
         InitializeComponent();
         Title = I18n.T("onboarding.title");
-
-        BuildIconGrid();
 
         var presets = this.FindControl<ComboBox>("PresetBox")!;
         foreach (var (name, _, _) in Presets)
@@ -157,15 +147,6 @@ public partial class OnboardingWindow : WindowBase
         // 身份
         this.FindControl<TextBox>("NameBox")!.Text =
             string.IsNullOrWhiteSpace(AssistantIdentity.Current) ? "Brook" : AssistantIdentity.Current;
-        var a2aIcon = App.A2A?.Controller?.Config?.Icon;
-        if (!string.IsNullOrWhiteSpace(a2aIcon))
-        {
-            _icon = a2aIcon;
-            foreach (ToggleButton b in this.FindControl<WrapPanel>("IconGrid")!.Children.OfType<ToggleButton>())
-            {
-                b.IsChecked = (b.Content as string) == _icon;
-            }
-        }
         // 大模型：workspace/models.json 的激活供应商
         try
         {
@@ -316,7 +297,6 @@ public partial class OnboardingWindow : WindowBase
         }
         SetT("S1Welcome", "onboarding.welcome");
         SetT("S1NameLabel", "onboarding.s1.name");
-        SetT("S1IconLabel", "onboarding.s1.icon");
         SetT("S1Hint", "onboarding.s1.hint");
         SetT("S2Title", "onboarding.s2.title");
         SetT("S2Desc", "onboarding.s2.desc");
@@ -374,35 +354,6 @@ public partial class OnboardingWindow : WindowBase
         if (stepText is not null)
         {
             stepText.Text = I18n.T(step == 4 ? "onboarding.step.last" : "onboarding.step", step + 1, 5);
-        }
-    }
-
-    // ── 图标网格 ──
-    private void BuildIconGrid()
-    {
-        var grid = this.FindControl<WrapPanel>("IconGrid")!;
-        foreach (var icon in IconChoices)
-        {
-            var choice = icon;
-            var btn = new ToggleButton
-            {
-                Content = choice,
-                Classes = { "iconBtn" },
-            };
-            btn.Click += (_, _) =>
-            {
-                _icon = choice;
-                foreach (ToggleButton b in grid.Children.OfType<ToggleButton>())
-                {
-                    b.IsChecked = ReferenceEquals(b.Content, choice) || (b.Content as string) == choice;
-                }
-            };
-            grid.Children.Add(btn);
-        }
-        var first = grid.Children.OfType<ToggleButton>().FirstOrDefault();
-        if (first is not null)
-        {
-            first.IsChecked = true;
         }
     }
 
@@ -546,7 +497,7 @@ public partial class OnboardingWindow : WindowBase
     // ── 完成：按步骤依次落盘 ──
     private async Task FinishAsync()
     {
-        // 步骤 1：身份（名称 + Helper 图标，A2A 对外身份即时生效）
+        // 步骤 1：身份（名称，A2A 对外身份即时生效）
         var name = this.FindControl<TextBox>("NameBox")!.Text?.Trim();
         if (string.IsNullOrEmpty(name))
         {
@@ -557,7 +508,6 @@ public partial class OnboardingWindow : WindowBase
             var a2a = App.A2A?.Controller;
             if (a2a is not null)
             {
-                await a2a.ApplyIconAsync(_icon);
                 await a2a.ApplyDisplayNameAsync(name);
             }
         }

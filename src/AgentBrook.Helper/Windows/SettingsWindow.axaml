@@ -169,12 +169,6 @@
                             <TextBlock x:Name="NavGeneralText" Text="常规"/>
                         </StackPanel>
                     </RadioButton>
-                    <RadioButton x:Name="NavAppearance" Classes="navItem" GroupName="nav" Margin="0,2,0,0">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <PathIcon Data="{StaticResource Icon.Sparkle}" Width="15" Height="15"/>
-                            <TextBlock x:Name="NavAppearanceText" Text="外观"/>
-                        </StackPanel>
-                    </RadioButton>
                     <RadioButton x:Name="NavWardrobe" Classes="navItem" GroupName="nav" Margin="0,2,0,0">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <PathIcon Width="15" Height="15"
@@ -258,14 +252,10 @@
                 <Separator Margin="0,14,0,10" Background="{DynamicResource AbBrush.Line}"/>
                 <TextBlock x:Name="LabelAssistantName" Text="助手名字" Classes="formLabel"/>
                 <StackPanel Orientation="Horizontal" Spacing="10">
-                    <Button x:Name="HelperIconPickerButton" Width="52" Height="40" FontSize="22"
-                            Content="🤖" HorizontalAlignment="Left"
-                            ToolTip.Tip="选择 Helper 图标（显示在对方 PEERS 列表中）"/>
                     <TextBox x:Name="PersonalNameBox" Watermark="Brook" FontSize="14" MaxWidth="380"
                              VerticalAlignment="Center"/>
                     <Button x:Name="NameGenBtn" Classes="ghostBtn" Content="取名" ToolTip.Tip="用当前大模型起一个名字"/>
                 </StackPanel>
-                <TextBlock x:Name="LabelHelperIconHint" Text="图标选择：点击左侧图标更换（显示在对方 Helper 的列表中）" FontSize="11.5" Foreground="{DynamicResource AbBrush.TextHint}"/>
                 <TextBlock x:Name="LabelReplyLang" Text="交流语言（影响模型回复语言）" Classes="formLabel"/>
                 <ComboBox x:Name="LanguageBox" FontSize="13.5" Width="160" HorizontalAlignment="Left" SelectedIndex="0">
                     <ComboBoxItem Content="中文" Tag="zh"/>
@@ -286,6 +276,44 @@
                         HorizontalAlignment="Left" Margin="0,14,0,0"/>
                 <TextBlock x:Name="PersonalHint" Text="" FontSize="12.5" Foreground="{DynamicResource AbBrush.TextSecondary}"
                            TextWrapping="Wrap" Margin="0,8,0,0"/>
+
+                <Separator Margin="0,16,0,8" Background="{DynamicResource AbBrush.Line}"/>
+                <TextBlock x:Name="LabelBubblePos" Text="气泡位置" Classes="formLabel"/>
+                <Button x:Name="ResetPosBtn" Classes="ghostBtn" Content="重置到默认位置（右上角）"
+                        HorizontalAlignment="Left"/>
+
+                <!-- 界面主题：跟随系统 / 深色 / 浅色，选择即热切换（逻辑在 SettingsWindow.ThemeSection.cs）。
+                     下拉项内容 = 图标 + 文字，收起时选择框同样显示图标 + 文字。
+                     图标/文字必须显式用主题画刷：选择框里的内容不随主题切换刷新继承来的前景色（热切换后会变成白底白字） -->
+                <Separator Margin="0,16,0,6" Background="{DynamicResource AbBrush.Line}"/>
+                <TextBlock x:Name="LabelUiTheme" Text="界面主题" Classes="formLabel"/>
+                <ComboBox x:Name="UiThemeBox" FontSize="13.5" Width="220" HorizontalAlignment="Left" SelectedIndex="1">
+                    <ComboBoxItem x:Name="ThemeSystemItem" Tag="system">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <PathIcon Data="{StaticResource Icon.ThemeSystem}" Width="16" Height="16" VerticalAlignment="Center"
+                                      Foreground="{DynamicResource AbBrush.TextMain}"/>
+                            <TextBlock x:Name="ThemeSystemText" Text="跟随系统" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource AbBrush.TextMain}"/>
+                        </StackPanel>
+                    </ComboBoxItem>
+                    <ComboBoxItem x:Name="ThemeDarkItem" Tag="dark">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <PathIcon Data="{StaticResource Icon.ThemeDark}" Width="16" Height="16" VerticalAlignment="Center"
+                                      Foreground="{DynamicResource AbBrush.TextMain}"/>
+                            <TextBlock x:Name="ThemeDarkText" Text="深色" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource AbBrush.TextMain}"/>
+                        </StackPanel>
+                    </ComboBoxItem>
+                    <ComboBoxItem x:Name="ThemeLightItem" Tag="light">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <PathIcon Data="{StaticResource Icon.ThemeLight}" Width="16" Height="16" VerticalAlignment="Center"
+                                      Foreground="{DynamicResource AbBrush.TextMain}"/>
+                            <TextBlock x:Name="ThemeLightText" Text="浅色" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource AbBrush.TextMain}"/>
+                        </StackPanel>
+                    </ComboBoxItem>
+                </ComboBox>
+                <TextBlock x:Name="UiThemeHint" Text="选择后立即生效，无需重启。" FontSize="12" Classes="pageDesc" Margin="0,2,0,0"/>
 
                 <Separator Margin="0,16,0,8" Background="{DynamicResource AbBrush.Line}"/>
                 <TextBlock x:Name="LabelAutoStart" Text="开机自启动" Classes="formLabel"/>
@@ -394,52 +422,6 @@
                                    TextWrapping="Wrap" MaxHeight="120" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
                     </StackPanel>
                 </Border>
-            </StackPanel>
-
-            <!-- 外观 -->
-            <StackPanel x:Name="PageAppearance" IsVisible="False" Spacing="6">
-                <TextBlock x:Name="AppearanceTitle" Text="外观" Classes="pageTitle"/>
-                <TextBlock x:Name="AppearanceDesc" Text="悬浮气泡的个性化显示。" Classes="pageDesc" Margin="0,2,0,14"/>
-
-                <TextBlock x:Name="LabelBubbleIcon" Text="气泡图标" Classes="formLabel"/>
-                <WrapPanel x:Name="IconPicker" MaxWidth="300" HorizontalAlignment="Left"/>
-                <Separator Margin="0,14,0,6" Background="{DynamicResource AbBrush.Line}"/>
-                <TextBlock x:Name="LabelBubblePos" Text="气泡位置" Classes="formLabel"/>
-                <Button x:Name="ResetPosBtn" Classes="ghostBtn" Content="重置到默认位置（右上角）"
-                        HorizontalAlignment="Left"/>
-
-                <!-- 界面主题：跟随系统 / 深色 / 浅色，选择即热切换（逻辑在 SettingsWindow.ThemeSection.cs）。
-                     下拉项内容 = 图标 + 文字，收起时选择框同样显示图标 + 文字。
-                     图标/文字必须显式用主题画刷：选择框里的内容不随主题切换刷新继承来的前景色（热切换后会变成白底白字） -->
-                <Separator Margin="0,16,0,6" Background="{DynamicResource AbBrush.Line}"/>
-                <TextBlock x:Name="LabelUiTheme" Text="界面主题" Classes="formLabel"/>
-                <ComboBox x:Name="UiThemeBox" FontSize="13.5" Width="220" HorizontalAlignment="Left" SelectedIndex="1">
-                    <ComboBoxItem x:Name="ThemeSystemItem" Tag="system">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <PathIcon Data="{StaticResource Icon.ThemeSystem}" Width="16" Height="16" VerticalAlignment="Center"
-                                      Foreground="{DynamicResource AbBrush.TextMain}"/>
-                            <TextBlock x:Name="ThemeSystemText" Text="跟随系统" VerticalAlignment="Center"
-                                       Foreground="{DynamicResource AbBrush.TextMain}"/>
-                        </StackPanel>
-                    </ComboBoxItem>
-                    <ComboBoxItem x:Name="ThemeDarkItem" Tag="dark">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <PathIcon Data="{StaticResource Icon.ThemeDark}" Width="16" Height="16" VerticalAlignment="Center"
-                                      Foreground="{DynamicResource AbBrush.TextMain}"/>
-                            <TextBlock x:Name="ThemeDarkText" Text="深色" VerticalAlignment="Center"
-                                       Foreground="{DynamicResource AbBrush.TextMain}"/>
-                        </StackPanel>
-                    </ComboBoxItem>
-                    <ComboBoxItem x:Name="ThemeLightItem" Tag="light">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <PathIcon Data="{StaticResource Icon.ThemeLight}" Width="16" Height="16" VerticalAlignment="Center"
-                                      Foreground="{DynamicResource AbBrush.TextMain}"/>
-                            <TextBlock x:Name="ThemeLightText" Text="浅色" VerticalAlignment="Center"
-                                       Foreground="{DynamicResource AbBrush.TextMain}"/>
-                        </StackPanel>
-                    </ComboBoxItem>
-                </ComboBox>
-                <TextBlock x:Name="UiThemeHint" Text="选择后立即生效，无需重启。" FontSize="12" Classes="pageDesc" Margin="0,2,0,0"/>
             </StackPanel>
 
             <StackPanel x:Name="PageWardrobe" IsVisible="False" Spacing="6" Margin="0,0,6,0">

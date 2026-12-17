@@ -41,7 +41,6 @@ public enum ThemeToken
         BgInputCard,
         BgField,
         BgGhostButton,
-        BgAvatarEditor,
         BgMediaCard,
         BgMediaOpen,
         BgMediaButton,
@@ -65,7 +64,6 @@ public enum ThemeToken
         BgToast,
         BgMenuSelected,
         BgMenuHover,
-        BgMaskOverlay,
         BgNotice,
         // ── 线条与描边 ──
         Line,
@@ -101,7 +99,6 @@ public enum ThemeToken
         TextFaintDim,
         TextMutedBlue,
         TextDone,
-        TextHint,
         TextMuted,
         TextMessage,
         TextHoverCard,
@@ -210,7 +207,6 @@ internal static class UiTheme
             [ThemeToken.BgInputCard      ] = ("#292929", "#ececef"),   // 输入卡片、模型配置卡、插件卡、A2A 收件卡背景
             [ThemeToken.BgField          ] = ("#303030", "#ffffff"),   // 引导页/A2A 的文本框背景
             [ThemeToken.BgGhostButton    ] = ("#303030", "#e6e6ea"),   // 次级（幽灵）按钮背景
-            [ThemeToken.BgAvatarEditor   ] = ("#161616", "#e4e4e8"),   // 头像制作预览区背景
             [ThemeToken.BgMediaCard      ] = ("#242a33", "#eef1f5"),   // 多媒体文件卡背景
             [ThemeToken.BgMediaOpen      ] = ("#3a6ea5", "#3a6ea5"),   // 多媒体卡「打开」按钮（两套相同）
             [ThemeToken.BgMediaButton    ] = ("#3d3d3d", "#dfe2e8"),   // 多媒体卡「另存为」按钮背景
@@ -234,7 +230,6 @@ internal static class UiTheme
             [ThemeToken.BgToast          ] = ("#ee2a2a2a", "#f2ffffff"),   // 气泡提示卡背景
             [ThemeToken.BgMenuSelected   ] = ("#3d6bb9ff", "#332f7bff"),   // @ 提及列表选中行背景
             [ThemeToken.BgMenuHover      ] = ("#26ffffff", "#14000000"),   // @ 提及列表悬停行背景
-            [ThemeToken.BgMaskOverlay    ] = ("#b3000000", "#b3ffffff"),   // 头像制作圆外遮罩
             [ThemeToken.BgNotice         ] = ("#000000", "#ffffff"),   // A2A 提示对话框背景
             // ── 线条与描边 ──
             [ThemeToken.Line         ] = ("#333333", "#dedee3"),   // 分隔线与容器描边
@@ -270,7 +265,6 @@ internal static class UiTheme
             [ThemeToken.TextFaintDim   ] = ("#6f6f6f", "#88888f"),   // 极弱文字
             [ThemeToken.TextMutedBlue  ] = ("#8d9bad", "#5d6b7d"),   // A2A 分组标题/摘要
             [ThemeToken.TextDone       ] = ("#6a6a6a", "#8a8a92"),   // 计划已完成行
-            [ThemeToken.TextHint       ] = ("#888888", "#77777f"),   // 表单小字提示
             [ThemeToken.TextMuted      ] = ("#b0b8c4", "#556070"),   // 引用文字、图标按钮中性色
             [ThemeToken.TextMessage    ] = ("#b0b0b0", "#5c5c64"),   // 环境检测详情
             [ThemeToken.TextHoverCard  ] = ("#b8b8b8", "#55555d"),   // 阶段悬停卡正文
