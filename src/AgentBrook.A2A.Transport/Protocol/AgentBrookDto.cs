@@ -292,6 +292,8 @@ public sealed class PairingRequestDto
     public string? InitiatorNodeId { get; set; }
     public string? InitiatorDisplayName { get; set; }
     public string? InitiatorIcon { get; set; }
+    // Optional droplet outfit snapshot for new UI; legacy peers ignore it and keep using Icon.
+    public PeerMascot? InitiatorMascot { get; set; }
     public string? InitiatorPublicKeyBase64 { get; set; }
     public string? InitiatorEndpoint { get; set; }
     public string? Challenge { get; set; }
@@ -303,6 +305,7 @@ public sealed class PairingResponseDto
     public string? ResponderNodeId { get; set; }
     public string? ResponderDisplayName { get; set; }
     public string? ResponderIcon { get; set; }
+    public PeerMascot? ResponderMascot { get; set; }
     public string? ResponderPublicKeyBase64 { get; set; }
     public string? Challenge { get; set; }
     public string? ChallengeSignature { get; set; }

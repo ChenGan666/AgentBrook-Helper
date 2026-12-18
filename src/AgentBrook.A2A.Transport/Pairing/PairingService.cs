@@ -15,7 +15,8 @@ public sealed record PairingPrompt(
     string PeerDisplayName,
     string PeerIcon,
     string ShortCode,
-    bool AsResponder);
+    bool AsResponder,
+    PeerMascot? PeerMascot = null);
 
 
 public sealed class PairingService
@@ -107,7 +108,8 @@ public sealed class PairingService
                 {
                     approved = await hook(new PairingPrompt(
                         dto.InitiatorNodeId, dto.InitiatorDisplayName ?? dto.InitiatorNodeId,
-                        dto.InitiatorIcon ?? "🤖", shortCode, AsResponder: true));
+                        dto.InitiatorIcon ?? "🤖", shortCode, AsResponder: true,
+                        PeerMascot: dto.InitiatorMascot));
                 }
                 catch
                 {
@@ -139,6 +141,7 @@ public sealed class PairingService
             ResponderNodeId = _identity.Identity.NodeId,
             ResponderDisplayName = _identity.Identity.DisplayName,
             ResponderIcon = _identity.Identity.Icon,
+            ResponderMascot = _host.ProfileProvider?.Invoke()?.Mascot,
             ResponderPublicKeyBase64 = _identity.Identity.PublicKeyBase64,
             Challenge = challenge,
             ChallengeSignature = challengeSignature,
@@ -153,6 +156,7 @@ public sealed class PairingService
             InitiatorNodeId = _identity.Identity.NodeId,
             InitiatorDisplayName = _identity.Identity.DisplayName,
             InitiatorIcon = _identity.Identity.Icon,
+            InitiatorMascot = _host.ProfileProvider?.Invoke()?.Mascot,
             InitiatorPublicKeyBase64 = _identity.Identity.PublicKeyBase64,
             InitiatorEndpoint = _host.Endpoint.ToString()
         };

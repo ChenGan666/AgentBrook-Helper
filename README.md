@@ -234,7 +234,7 @@ A built-in business scenario shows the pattern: Helpers acting for different dep
 
 **To mention a Helper**, type `@` in the main window, filter by name and press Enter. Offline Helpers keep their cached outfits. Group mentions use the same portraits, while groups and `@all` keep their own icons.
 
-**When someone changes outfits**, A2A updates their portrait even on messages already in view. Node IDs distinguish people with the same name. Helper draws the outfit locally from its layer IDs until the 128×128 PNG arrives through the authenticated profile service.
+**When someone changes outfits**, A2A updates their portrait even on messages already in view. Node IDs distinguish people with the same name. Helper draws the outfit locally from its layer IDs until the 128×128 PNG arrives through the authenticated profile service. The pairing confirmation card also shows the peer's current droplet outfit; older peers or requests without outfit data show the original white droplet.
 
 ### Token cards: 24-hour trial, pay-as-you-go top-ups
 

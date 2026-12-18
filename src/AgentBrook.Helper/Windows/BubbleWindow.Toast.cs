@@ -2,6 +2,7 @@
 using AgentBrook.Helper.Core;
 using AgentBrook.Helper.Views;
 using AgentBrook.Agent;
+using MascotLab;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -22,11 +23,11 @@ public partial class BubbleWindow
         new(@"data:image/[A-Za-z0-9.+-]+;base64,[A-Za-z0-9+/=\r\n]+",
             System.Text.RegularExpressions.RegexOptions.Compiled);
 
-    /// <summary>显示一张提示卡（accent＝强调色令牌，用于描边与按钮底色）；openConversationOnClick=true 时点卡片打开对话窗；icon 非空时作为头像渲染在正文左侧。
+    /// <summary>显示一张提示卡（accent＝强调色令牌，用于描边与按钮底色）；openConversationOnClick=true 时点卡片打开对话窗；avatarLook/icon 非空时作为头像渲染在正文左侧。
     /// 返回关闭委托（移除本卡）——供双通道决策同步（卡片/toast 任一侧决议，另一侧收起）。</summary>
     public Action ShowToast(string text, ThemeToken accent, TimeSpan? autoClose,
         IEnumerable<(string Label, Action OnClick)>? actions = null, bool openConversationOnClick = false,
-        string? icon = null)
+        string? icon = null, Outfit? avatarLook = null)
     {
         _collapseTimer?.Stop();
         SetDockExpanded(true);   // 贴边半隐时来提示卡：先滑出全部，避免卡片被屏幕边裁掉
@@ -56,16 +57,21 @@ public partial class BubbleWindow
             Foreground = UiTheme.B(ThemeToken.TextWhite),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        scroll.Content = icon is null ? (Control)body : new StackPanel
+        if (icon is null && avatarLook is null)
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 6,
-            Children =
-            {
-                new PeerIconView { Icon = icon, Size = 18 },
-                body,
-            },
-        };
+            scroll.Content = body;
+        }
+        else
+        {
+            // 用 Grid Auto+* 约束正文宽度：横向 StackPanel 会以无限宽度测量，长中文/验证码会被卡片裁掉
+            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 6 };
+            grid.Children.Add(avatarLook is { } look
+                ? new A2AAvatarView { Width = 22, Height = 22, Look = look, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false }
+                : new PeerIconView { Icon = icon, Size = 18 });
+            Grid.SetColumn(body, 1);
+            grid.Children.Add(body);
+            scroll.Content = grid;
+        }
         stack.Children.Add(scroll);
         if (actions is not null)
         {
@@ -190,14 +196,14 @@ public partial class BubbleWindow
         ]);
     }
 
-    /// <summary>A2A 配对确认卡：气泡上直接同意/拒绝（展示对方名称、图标与两端一致的验证码）。</summary>
-    public void ShowPairingToast(string peerDisplayName, string peerIcon, string shortCode, TaskCompletionSource<bool> tcs)
+    /// <summary>A2A 配对确认卡：气泡上直接同意/拒绝（展示对方水滴造型、名称与两端一致的验证码）。</summary>
+    public void ShowPairingToast(string peerDisplayName, Outfit peerLook, string shortCode, TaskCompletionSource<bool> tcs)
     {
         ShowToast($"{peerDisplayName} 请求配对 · 验证码 {shortCode}", ThemeToken.Amber, autoClose: null,
         [
             (I18n.T("ui.message.5"), () => tcs.TrySetResult(true)),
             (I18n.T("ui.reject.2"), () => tcs.TrySetResult(false)),
-        ], icon: peerIcon);
+        ], avatarLook: peerLook);
     }
 
     /// <summary>提问提醒卡：气泡上提示有问题待回答，点「去回答」打开对话窗。</summary>

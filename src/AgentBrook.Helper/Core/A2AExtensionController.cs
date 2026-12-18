@@ -187,8 +187,9 @@ public sealed class A2AExtensionController : IAsyncDisposable
             {
                 var approval = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 var direction = prompt.AsResponder ? "请求与你配对" : "发起配对";
+                var peerLook = Views.LanPeerInfo.ResolveLook(prompt.PeerMascot);
                 AddInteraction(A2AInteractionKind.Pairing,
-                    $"{prompt.PeerIcon} {prompt.PeerDisplayName} {direction}",
+                    $"{prompt.PeerDisplayName} {direction}",
                     $"身份 {prompt.PeerNodeId[..Math.Min(20, prompt.PeerNodeId.Length)]}…\n配对验证码：{prompt.ShortCode}（请与对方屏幕上显示的一致）",
                     approval: approval);
                 Avalonia.Threading.Dispatcher.UIThread.Post(() =>
@@ -196,7 +197,7 @@ public sealed class A2AExtensionController : IAsyncDisposable
                     var bubble = _assistant.Bubble;
                     if (bubble is not null && bubble.IsVisible)
                     {
-                        bubble.ShowPairingToast(prompt.PeerDisplayName, prompt.PeerIcon, prompt.ShortCode, approval);
+                        bubble.ShowPairingToast(prompt.PeerDisplayName, peerLook, prompt.ShortCode, approval);
                     }
                     else
                     {
