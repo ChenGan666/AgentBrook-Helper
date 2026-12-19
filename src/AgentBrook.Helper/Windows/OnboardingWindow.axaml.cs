@@ -11,7 +11,6 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Controls.Primitives;
 using Avalonia.Threading;
 using System.Diagnostics;
-using System.Text;
 using Microsoft.Extensions.Configuration;
 
 namespace AgentBrook.Helper.Windows;
@@ -41,8 +40,6 @@ public partial class OnboardingWindow : WindowBase
     private int _step;
     private string? _loadedProviderName;
     private bool _providerSaved;   // 步骤 1 的大模型是否已落盘（取名按钮依赖它激活模型）
-    private string? _trialKey;     // 试用卡 Key（申请成功后填充）
-    private bool _trialFilled;    // 试用卡已自动填充大模型配置（保存时类型名固定 AgentBrook）
     private int _catalogFetchSeq;              // 拉模型防串号：拉取期间表单被编辑/切换预设则结果作废不回写
     private ProviderConfig? _catalogProvider;  // 按当前端点+Key 拉到的完整模型元数据（保存沿用类型/名称/端点/参数）
     private string? _catalogKey;               // _catalogProvider 对应的表单指纹（预设+端点+Key）
@@ -61,7 +58,7 @@ public partial class OnboardingWindow : WindowBase
         presets.SelectedIndex = Array.FindIndex(Presets, p => p.Name == "AgentBrook");
 
         // 试用卡由按钮手动触发（仅 AgentBrook 预设显示该按钮）
-        this.FindControl<Button>("TrialBtn")!.Click += async (_, _) => await RequestTrialAsync();
+        this.FindControl<Button>("TrialBtn")!.Click += (_, _) => OpenTrialPage();
         this.FindControl<Button>("BuyBtn")!.Click += (_, _) =>
         {
             try { Process.Start(new ProcessStartInfo(TokenPurchaseUrl) { UseShellExecute = true }); }
@@ -184,18 +181,18 @@ public partial class OnboardingWindow : WindowBase
     /// <summary>是否需要初始化引导：无 onboarding 标记且未配置过 models.json（老安装自动跳过）。</summary>
     public static bool IsNeeded()
     {
-        if (UiPrefs.Load<OnboardingState>("onboarding.json") is not null)
-        {
+        if (UiPrefs.Load<OnboardingState>("onboarding.json")?.State is "completed" or "skipped")
             return false;
-        }
+
         try
         {
-            return !AssistantController.HasUsableChatModel(AssistantController.LoadProviders(
-                AssistantController.LoadStartupConfig(), UiPrefs.WorkspaceDir()));
+            // LoadProviders 会注入 appsettings 的默认供应商，不能据此判定用户已配置。
+            return !ProviderSettings.Load(Path.Combine(UiPrefs.WorkspaceDir(), "models.json")).HasUsableChatModel();
         }
-        catch
+        catch (Exception ex)
         {
-            return false;
+            Console.Error.WriteLine($"[onboarding] {ex.Message}");
+            return true;
         }
     }
 
@@ -357,25 +354,25 @@ public partial class OnboardingWindow : WindowBase
         }
     }
 
-    // ── 试用卡：自动申请并填充大模型配置（类型 AgentBrook，端点为中转网关） ──
-
-    private static (string ServiceUrl, string RelayPublicUrl) LoadTokenConfig()
+    private void OpenTrialPage()
     {
+        var hint = this.FindControl<TextBlock>("TrialHint")!;
         try
         {
-            var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
-                .SetBasePath(AppContext.BaseDirectory)
+            var config = new ConfigurationBuilder().SetBasePath(AppContext.BaseDirectory)
                 .AddJsonFile("appsettings.json", optional: true)
-                .AddEnvironmentVariables("AGENTBROOK_")
-                .Build();
-            var serviceUrl = configuration["Token:ServiceUrl"];
-            var relayUrl = configuration["Token:RelayPublicUrl"];
-            return (string.IsNullOrWhiteSpace(serviceUrl) ? "https://helper.agentbrook.com" : serviceUrl,
-                    string.IsNullOrWhiteSpace(relayUrl) ? "https://api.agentbrook.com" : relayUrl);
+                .AddEnvironmentVariables("AGENTBROOK_").Build();
+            var root = config["Token:ServiceUrl"];
+            var tokenUrl = string.IsNullOrWhiteSpace(root) ? TokenPurchaseUrl : root.TrimEnd('/') + "/Token";
+            // 指纹用片段传递，避免出现在 HTTP 请求路径及反向代理日志中。
+            var url = new Uri($"{tokenUrl}/Trial#device={ClientFingerprint.Get().Fingerprint}");
+            if (url.Scheme is not ("https" or "http")) throw new UriFormatException();
+            Process.Start(new ProcessStartInfo(url.AbsoluteUri) { UseShellExecute = true });
+            hint.Text = I18n.T("onboarding.trial.email");
         }
-        catch
+        catch (Exception ex)
         {
-            return ("https://helper.agentbrook.com", "https://api.agentbrook.com");
+            hint.Text = I18n.T("ui.token.open.fail", ex.Message);
         }
     }
 
@@ -388,92 +385,6 @@ public partial class OnboardingWindow : WindowBase
         {
             row.IsVisible = idx >= 0 && idx < Presets.Length && Presets[idx].Name == "AgentBrook";
         }
-    }
-
-    private async Task RequestTrialAsync()
-    {
-        var hint = this.FindControl<TextBlock>("TrialHint");
-        var btn = this.FindControl<Button>("TrialBtn");
-        if (btn is not null) btn.IsEnabled = false;
-        if (hint is not null) hint.Text = I18n.T("onboarding.trial.loading");
-        try
-        {
-            var (serviceUrl, relayPublicUrl) = LoadTokenConfig();
-            var (fingerprint, hostname, osInfo) = ClientFingerprint.Get();
-            using var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            using var content = new System.Net.Http.StringContent(
-                System.Text.Json.JsonSerializer.Serialize(new { fingerprint, hostname, os = osInfo }),
-                Encoding.UTF8, "application/json");
-            using var resp = await client.PostAsync($"{serviceUrl.TrimEnd('/')}/Token/Api/Trial", content);
-            var body = await resp.Content.ReadAsStringAsync();
-            using var doc = System.Text.Json.JsonDocument.Parse(body);
-            var code = doc.RootElement.GetProperty("code").GetInt32();
-            var message = doc.RootElement.GetProperty("message").GetString() ?? "";
-
-            if (code != 0)
-            {
-                if (hint is not null)
-                    hint.Text = I18n.T("onboarding.trial.dup", message);
-                return;
-            }
-
-            var data = doc.RootElement.GetProperty("data");
-            _trialKey = data.GetProperty("key").GetString() ?? "";
-            var baseUrl = data.GetProperty("base_url").GetString() ?? relayPublicUrl;
-            var models = data.GetProperty("models").EnumerateArray()
-                .Select(m => m.GetString() ?? "").Where(m => m.Length > 0).ToList();
-            var expire = data.GetProperty("expire").GetString();
-
-            // 自动填充大模型配置：类型 AgentBrook、端点为中转网关、Key 为试用卡 Key
-            this.FindControl<TextBox>("BaseUrlBox")!.Text = baseUrl;
-            this.FindControl<TextBox>("ApiKeyBox")!.Text = _trialKey;
-            this.FindControl<TextBox>("ModelsBox")!.Text = string.Join(", ", models);
-            var presetBox = this.FindControl<ComboBox>("PresetBox")!;
-            var idx = Presets.ToList().FindIndex(p => p.Name == "AgentBrook");
-            if (idx >= 0) presetBox.SelectedIndex = idx;   // 会触发 ApplyPreset，下面重新覆盖动态值
-            this.FindControl<TextBox>("BaseUrlBox")!.Text = baseUrl;
-            this.FindControl<TextBox>("ApiKeyBox")!.Text = _trialKey;
-            this.FindControl<TextBox>("ModelsBox")!.Text = string.Join(", ", models);
-
-            _trialFilled = true;
-            if (hint is not null)
-                hint.Text = string.IsNullOrWhiteSpace(message)
-                    ? I18n.T("onboarding.trial.ok", expire)
-                    : message;
-        }
-        catch (HttpRequestException)
-        {
-            // 计费服务未部署/不可达属正常场景（空响应或连接失败均走这里），给友好提示
-            if (hint is not null)
-                hint.Text = I18n.T("onboarding.trial.not.available");
-        }
-        catch (Exception ex)
-        {
-            if (hint is not null)
-                hint.Text = I18n.T("onboarding.trial.unreachable", ex.Message);
-        }
-        finally
-        {
-            if (btn is not null) btn.IsEnabled = true;
-        }
-    }
-
-    private async Task SaveTrialProviderAsync(string baseUrl, string modelsText)
-    {
-        var provider = new ProviderConfig
-        {
-            Name = "AgentBrook",
-            BaseUrl = baseUrl,
-            ApiKey = _trialKey ?? "",
-            Models = modelsText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
-            ActiveModel = "",
-        };
-        provider.ActiveModel = provider.Models.FirstOrDefault() ?? "";
-        var existing = App.Controller.Providers.Select(ModelCatalog.Clone).ToList();
-        var index = existing.FindIndex(p => p.Name == provider.Name);
-        if (index >= 0) existing[index] = provider; else existing.Add(provider);
-        await App.Controller.SaveProvidersAsync(existing, provider.Name);
-        _providerSaved = true;
     }
 
     // ── 预设 → 填充端点/模型（“自定义”不覆盖手输内容） ──
@@ -540,9 +451,8 @@ public partial class OnboardingWindow : WindowBase
         ShowDone();
     }
 
-    /// <summary>当前表单对应的供应商类型名（试用卡固定 AgentBrook，已加载配置优先原名）。</summary>
-    private string CurrentPresetName() => _trialFilled ? "AgentBrook"
-        : _loadedProviderName ?? (this.FindControl<ComboBox>("PresetBox")!.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "自定义";
+    /// <summary>当前表单对应的供应商类型名（已加载配置优先原名）。</summary>
+    private string CurrentPresetName() => _loadedProviderName ?? (this.FindControl<ComboBox>("PresetBox")!.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "自定义";
 
     /// <summary>表单指纹：预设+端点+Key；任一变化即视为缓存元数据失效。</summary>
     private string FormCatalogKey() =>

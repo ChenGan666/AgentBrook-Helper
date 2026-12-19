@@ -5,7 +5,7 @@
         Title="AgentBrook Helper"
         Width="600" Height="520" CanResize="False"
         WindowStartupLocation="CenterScreen" Topmost="True"
-        Background="{DynamicResource AbBrush.BgWindow}" FontFamily="PingFang SC, Hiragino Sans GB, Microsoft YaHei">
+        Background="{DynamicResource AbBrush.BgWindow}">
   <Window.Styles>
     <Style Selector="Button.primaryBtn">
       <Setter Property="Background" Value="{DynamicResource AbBrush.Accent}"/>

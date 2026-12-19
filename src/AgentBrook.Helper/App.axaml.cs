@@ -75,6 +75,8 @@ public partial class App : Application
             // 气泡常驻；只有气泡右键菜单“退出”才会结束应用
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
+            // 在后台组件有机会写入默认模型之前，检查上一次启动留下的配置。
+            var showWizard = desktop.Args?.Contains("--onboarding") == true || OnboardingWindow.IsNeeded();
             AssistantIdentity.Load();
             Controller = new AssistantController();
             WorkspaceVersionGc.Init(Controller);   // 版本快照回收：启动终态后在后台跑一次（独立模块，见 Core/WorkspaceVersionGc.cs）
@@ -182,9 +184,15 @@ public partial class App : Application
             _ = Controller.CheckUpdateOnStartupAsync();
 
             // 首次启动初始化向导（新安装弹出；已配置模型的旧安装自动跳过）
-            if (OnboardingWindow.IsNeeded() || (desktop.Args is not null && desktop.Args.Contains("--onboarding")))
+            if (showWizard)
             {
-                OnboardingWindow.ShowSingle();
+                // 主气泡也是置顶窗口，等它显示后再激活向导。
+                bubble.Opened += ShowWizardOnce;
+                void ShowWizardOnce(object? sender, EventArgs args)
+                {
+                    bubble.Opened -= ShowWizardOnce;
+                    Dispatcher.UIThread.Post(() => OnboardingWindow.ShowSingle());
+                }
             }
 
             // --fullaccess：完全访问模式启动（审批自动通过，测试钩子）
