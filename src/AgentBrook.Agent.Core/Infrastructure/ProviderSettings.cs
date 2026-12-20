@@ -33,6 +33,8 @@ public sealed class ProviderConfig
     public Dictionary<string, string> ModelParams { get; set; } = new();
     /// <summary>模型名 → 支持的输入类型（API /v1/models 的 input_types，逗号分隔，如 "text,image"）；附件能力检查用。</summary>
     public Dictionary<string, string> ModelInputTypes { get; set; } = new();
+    /// <summary>供应商返回的模型上下文窗口（token）。</summary>
+    public Dictionary<string, int> ContextWindows { get; set; } = new();
 
     /// <summary>Key 是否为占位符（示例值/未替换的默认文案）；空 Key 由调用方另行判定。</summary>
     public static bool IsPlaceholderApiKey(string? key)

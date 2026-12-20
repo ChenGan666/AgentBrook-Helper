@@ -3,7 +3,11 @@ using System.Text.Json;
 namespace AgentBrook.Agent.Infrastructure;
 
 /// <summary>一条会话元数据。</summary>
-public sealed record SessionMeta(string Id, string Title, DateTime CreatedAt, DateTime UpdatedAt);
+public sealed record SessionMeta(string Id, string Title, DateTime CreatedAt, DateTime UpdatedAt)
+{
+    public bool Pinned { get; init; }
+    public bool Archived { get; init; }
+}
 
 /// <summary>
 /// 多会话存储：workspace/sessions/&lt;id&gt;/（session.json + session-summary.txt 成对）+ index.json 元数据。
@@ -44,11 +48,59 @@ public sealed class SessionStore
     }
 
     /// <summary>按最近使用排序的会话清单。</summary>
-    public List<SessionMeta> Listed =>
-        [.. _index.OrderByDescending(m => m.UpdatedAt)];
+    public List<SessionMeta> Listed
+    {
+        get { lock (_gate) return [.. _index.OrderByDescending(m => m.UpdatedAt)]; }
+    }
 
-    public SessionMeta? Get(string id) =>
-        _index.FirstOrDefault(m => string.Equals(m.Id, id, StringComparison.Ordinal));
+    public SessionMeta? Active
+    {
+        get
+        {
+            var path = Path.Combine(_dir, "active.txt");
+            if (File.Exists(path) && Get(File.ReadAllText(path).Trim()) is { } active) return active;
+            return Listed.FirstOrDefault(x => !x.Archived);
+        }
+    }
+
+    public int ReadPosition(string id)
+    {
+        var file = Path.Combine(SessionDir(id), "reading.txt");
+        return File.Exists(file) && int.TryParse(File.ReadAllText(file), out var n) ? n : -1;
+    }
+
+    public void SavePosition(string id, int position)
+    {
+        lock (_gate)
+        {
+            if (Get(id) != null) DurableFile.Write(Path.Combine(SessionDir(id), "reading.txt"), position.ToString());
+        }
+    }
+
+    public void Activate(string id)
+    {
+        lock (_gate)
+        {
+            if (Get(id) is null) throw new InvalidOperationException("会话不存在");
+            DurableFile.Write(Path.Combine(_dir, "active.txt"), id);
+        }
+    }
+
+    public void SetFlags(string id, bool pinned, bool archived)
+    {
+        lock (_gate)
+        {
+            var i = _index.FindIndex(m => m.Id == id);
+            if (i < 0) return;
+            _index[i] = _index[i] with { Pinned = pinned, Archived = archived };
+            SaveIndex(_index[i]);
+        }
+    }
+
+    public SessionMeta? Get(string id)
+    {
+        lock (_gate) return _index.FirstOrDefault(m => m.Id == id);
+    }
 
     /// <summary>新建会话条目（含目录），返回元数据。</summary>
     public SessionMeta Create(string title) => Create(NewId(), title);
@@ -67,9 +119,9 @@ public sealed class SessionStore
                 return existing;
             }
             var meta = new SessionMeta(id, title, DateTime.Now, DateTime.Now);
-            _index.Add(meta);
-            SaveIndex();
             Directory.CreateDirectory(SessionDir(meta.Id));
+            _index.Add(meta);
+            SaveIndex(meta);
             return meta;
         }
     }
@@ -81,7 +133,7 @@ public sealed class SessionStore
             var i = _index.FindIndex(m => m.Id == id);
             if (i < 0) return;
             _index[i] = _index[i] with { UpdatedAt = DateTime.Now };
-            SaveIndex();
+            SaveIndex(_index[i]);
         }
     }
 
@@ -92,18 +144,39 @@ public sealed class SessionStore
             var i = _index.FindIndex(m => m.Id == id);
             if (i < 0) return;
             _index[i] = _index[i] with { Title = title, UpdatedAt = DateTime.Now };
-            SaveIndex();
+            SaveIndex(_index[i]);
         }
     }
 
-    /// <summary>删除会话（目录 + 条目）；目标不存在时静默返回。</summary>
+    // IM 删除协议会移除版本目录，提前保留本地原始消息及其附件，回收站不参与检索。
+    internal void PreserveImTranscript(string id)
+    {
+        lock (_gate)
+        {
+            var dir = SessionDir(id);
+            if (!File.Exists(Path.Combine(dir, "transcript.jsonl"))) return;
+            var trash = Directory.CreateDirectory(Path.Combine(_dir, ".trash", id + "-" + Guid.NewGuid().ToString("N")));
+            foreach (var file in Directory.EnumerateFiles(dir))
+                if (Path.GetFileName(file) is "transcript.jsonl" or "meta.local.json" or "working.md" or "notes.md"
+                    || file.EndsWith(".contents.json", StringComparison.Ordinal))
+                    File.Copy(file, Path.Combine(trash.FullName, Path.GetFileName(file)));
+        }
+    }
+
+    /// <summary>移到回收站，目标不存在时静默返回。</summary>
     public void Remove(string id)
     {
         lock (_gate)
         {
+            if (Get(id) is null) return;
+            var dir = SessionDir(id);
+            if (Directory.Exists(dir))
+            {
+                var trash = Directory.CreateDirectory(Path.Combine(_dir, ".trash"));
+                Directory.Move(dir, Path.Combine(trash.FullName, id + "-" + Guid.NewGuid().ToString("N")));
+            }
             _index.RemoveAll(m => m.Id == id);
             SaveIndex();
-            try { Directory.Delete(SessionDir(id), recursive: true); } catch { }
         }
     }
 
@@ -112,11 +185,14 @@ public sealed class SessionStore
 
     private string SessionDir(string id)
     {
-        if (id.Any(c => Path.GetInvalidPathChars().Contains(c) || c == '/' || c == '\\'))
+        if (string.IsNullOrWhiteSpace(id) || id.StartsWith('.') || id.Any(c => Path.GetInvalidPathChars().Contains(c) || c == '/' || c == '\\'))
         {
             throw new ArgumentException("非法会话 ID");
         }
-        return Path.Combine(_dir, id);
+        var path = Path.Combine(_dir, id);
+        if (Directory.Exists(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
+            throw new ArgumentException("会话目录不能是链接");
+        return path;
     }
 
     private static string NewId() =>
@@ -124,27 +200,47 @@ public sealed class SessionStore
 
     private List<SessionMeta> LoadIndex()
     {
-        try
+        var restored = new List<SessionMeta>();
+        if (File.Exists(_indexFile))
         {
-            var json = File.ReadAllText(_indexFile);
-            return JsonSerializer.Deserialize<List<SessionMeta>>(json) ?? [];
+            try
+            {
+                var rows = JsonSerializer.Deserialize<List<SessionMeta>>(File.ReadAllText(_indexFile));
+                if (rows is null || rows.Any(x => x == null || string.IsNullOrWhiteSpace(x.Id)
+                    || x.Id.StartsWith('.') || x.Id.IndexOfAny(['/', '\\']) >= 0 || x.Title == null))
+                    throw new JsonException();
+                restored.AddRange(rows.DistinctBy(x => x.Id));
+            }
+            catch (JsonException)
+            {
+                File.Copy(_indexFile, _indexFile + ".corrupt-" + Guid.NewGuid().ToString("N"));
+            }
         }
-        catch
+        // 仅恢复真实会话目录，绝不复活回收站或跟随链接。
+        var existing = restored.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var d in new DirectoryInfo(_dir).EnumerateDirectories())
         {
-            return [];
+            if (existing.Contains(d.Name) || d.Name.StartsWith('.') || d.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
+            var path = Path.Combine(d.FullName, "meta.local.json");
+            SessionMeta? m = null;
+            if (File.Exists(path))
+            {
+                try { m = JsonSerializer.Deserialize<SessionMeta>(File.ReadAllText(path)); }
+                catch (JsonException) { }
+            }
+            if (m?.Id == d.Name && m.Title != null) restored.Add(m);
+            else if (new[] { "session.json", "CURRENT", "transcript.jsonl" }.Any(f => File.Exists(Path.Combine(d.FullName, f))))
+                restored.Add(new SessionMeta(d.Name, d.Name, d.CreationTime, d.LastWriteTime));
         }
+        if (restored.Count > existing.Count) DurableFile.Write(_indexFile, JsonSerializer.Serialize(restored));
+        return restored;
     }
 
-    /// <summary>
-    /// 索引持久化：tmp + rename 原子替换；失败上抛（S7 §11.1——旧实现静默吞错会丢索引且无感知）。
-    /// rename 同目录覆盖在桌面文件系统上原子；避免"半截 index.json"幽灵态。
-    /// </summary>
-    private void SaveIndex()
+    private void SaveIndex(SessionMeta? changed = null)
     {
-        var tmp = _indexFile + ".tmp";
-        File.WriteAllText(tmp,
-            JsonSerializer.Serialize(_index, new JsonSerializerOptions { WriteIndented = true }));
-        File.Move(tmp, _indexFile, overwrite: true);
+        if (changed != null)
+            DurableFile.Write(Path.Combine(SessionDir(changed.Id), "meta.local.json"), JsonSerializer.Serialize(changed));
+        DurableFile.Write(_indexFile, JsonSerializer.Serialize(_index), backup: true);
     }
 
     /// <summary>旧版单会话文件 → 第一个会话条目（只迁移一次；索引已存在则跳过）。</summary>
@@ -165,7 +261,7 @@ public sealed class SessionStore
                 File.Move(_legacySummaryFile, SummaryFile(meta.Id));
             }
             _index.Add(meta);
-            SaveIndex();
+            SaveIndex(meta);
         }
         catch
         {

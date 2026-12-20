@@ -394,6 +394,7 @@ public sealed partial class AssistantController : IBrookInteraction
                     }
                 },
                 additionalTools: a2aTools.BuildTools().Concat(BrowserTools()),
+                persistence: Im.ImComposition.Instance?.VersionedStoreInternal,
                 additionalInstructions: A2AAgentTools.Instructions + BrowserInstructions);
 
             Agent.SessionTitleChanged += _ => SessionsChanged?.Invoke();   // 自动命名等标题变化 → UI 刷新

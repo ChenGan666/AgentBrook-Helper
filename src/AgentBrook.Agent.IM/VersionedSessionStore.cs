@@ -137,7 +137,13 @@ public sealed class VersionedSessionStore : ISessionCommitSink
 
     // ── ISessionCommitSink（BrookAgent 本地保存路径）──
 
-    public async Task CommitSnapshotAsync(string sessionId, string snapshotJson)
+    public Task CommitSnapshotAsync(string sessionId, string snapshotJson) =>
+        CommitCoreAsync(sessionId, snapshotJson, null);
+
+    public Task CommitSnapshotAsync(string sessionId, string snapshotJson, long expectedRevision) =>
+        CommitCoreAsync(sessionId, snapshotJson, expectedRevision);
+
+    private async Task CommitCoreAsync(string sessionId, string snapshotJson, long? baseline)
     {
         // CAS 依据 = 本写入者【载入时】的 revision（不是租约当前值）：
         // 载入后若他人推进了 CURRENT，本提交在 CommitPendingAsync 处 RevisionConflict 拒绝——
@@ -156,13 +162,14 @@ public sealed class VersionedSessionStore : ISessionCommitSink
                 Console.Error.WriteLine($"[im] 跳过已删除会话的持久化：{sessionId}");
                 return;
             }
+            if (baseline > 0) throw new InvalidOperationException("CURRENT 已丢失，拒绝覆盖历史");
             var initGeneration = NextGeneration(sessionId);
             _fs.WriteVersion(sessionId, initGeneration, 1, $"c-init-{sessionId}", Encoding.UTF8.GetBytes(snapshotJson));
             _fs.SwitchCurrent(sessionId, 1);
             RecordLoadedRevision(sessionId, 1);
             return;
         }
-        var expectedRevision = LoadedRevision(sessionId);
+        var expectedRevision = baseline ?? LoadedRevision(sessionId);
         var generation = current.Value.Meta.Generation;
         await using var lease = await _coordinator.AcquireAsync(sessionId).ConfigureAwait(false);
         var ctx = new TurnExecutionContext(

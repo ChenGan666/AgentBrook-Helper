@@ -129,6 +129,8 @@ public sealed class AgentOptions
     /// 在延迟与记忆之间取平衡；需要更长记忆可在 appsettings 调大。
     /// </summary>
     public long ContextBudgetChars { get; set; } = 120_000;
+    /// <summary>模型名 → 上下文窗口（token）。未配置时使用字符预算。</summary>
+    public Dictionary<string, int> ModelContextTokens { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// 工具结果老化折叠：超过该数量的用户回合之前的工具输出（FunctionResultContent），

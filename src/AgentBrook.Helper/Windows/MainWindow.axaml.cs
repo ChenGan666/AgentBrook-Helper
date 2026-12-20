@@ -69,11 +69,10 @@ public partial class MainWindow : Window
     private int _activeStageId;      // 当前定位/阅读阶段
     private int _hoverStageId;       // 鼠标悬停阶段（优先于 _activeStageId 显示）
     private DispatcherTimer? _stageHideTimer;   // 悬停卡延时收起（圆点→卡片移动不闪）
-    // ── 历史滚动加载：会话记录可视光标（从末尾计数已渲染条数）与加载状态 ──
-    private int _visibleFromEnd;        // 已可见的记录条数（从末尾计；含底部直播渲染与顶部滚动加载）
-    private int _lastKnownTotal;        // 上次对账时的记录总数
-    private bool _historyExhausted;     // 记录已全部加载到顶
-    private bool _loadingOlderHistory;  // 插入历史期间忽略 ScrollChanged，防重入
+    private int _historyStart; // 当前页首条记录在全量转写中的绝对位置
+    private int _historyEnd;
+    private int _pageGeneration;
+    private bool _loadingOlderHistory;
     private TextBlock? _statusText;
     private Border? _statusPill;
     private TextBox? _inputBox;
@@ -585,106 +584,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            var listPanel = new StackPanel { Spacing = 0 };
-            var sessions = _controller.Sessions;
-            var currentId = _controller.Ready ? _controller.Agent!.CurrentSessionId : "";
-            foreach (var m in sessions.Take(30))
-            {
-                var isCurrent = m.Id == currentId;
-                var meta = m;
-                var label = meta.Title.Length > 20 ? meta.Title[..20] + "…" : meta.Title;
-                var when = meta.UpdatedAt switch
-                {
-                    var d when (DateTime.Now - d).TotalDays >= 1 => $"{(int)(DateTime.Now - d).TotalDays} 天前",
-                    var d when (DateTime.Now - d).TotalHours >= 1 => $"{(int)(DateTime.Now - d).TotalHours} 小时前",
-                    _ => "刚刚",
-                };
-                var b = new Button
-                {
-                    Classes = { "menuItem" },
-                    Content = (isCurrent ? "✓  " : "      ") + label + "   ",
-                    Foreground = (isCurrent ? UiTheme.B(ThemeToken.AccentText) : UiTheme.B(ThemeToken.TextOption)),
-                };
-                b.Click += async (_, _) =>
-                {
-                    _sessionPopup?.IsOpen = false;
-                    var ok = await _controller.SwitchSessionAsync(meta.Id);
-                    if (ok)
-                    {
-                        ClearChatForSessionSwitch(meta.Title);
-                    }
-                };
-                // 行内布局：标题 / 时间 / 删除图标
-                var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto") };
-                grid.Children.Add(b);
-                var timeText = new TextBlock
-                {
-                    Text = when,
-                    FontSize = 11,
-                    Foreground = UiTheme.B(ThemeToken.TextFaint),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(0, 0, 8, 0),
-                };
-                Grid.SetColumn(timeText, 1);
-                grid.Children.Add(timeText);
-
-                // 删除：首次点击进入确认态（图标变红），再次点击执行；重开菜单自动复位
-                var delBtn = new Button
-                {
-                    Background = Brushes.Transparent,
-                    Padding = new Thickness(4, 2),
-                    MinWidth = 30,
-                    MinHeight = 30,
-                    CornerRadius = new CornerRadius(6),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(0, 0, 8, 0),   // 让开滚动条，热区更大
-                    Tag = "idle",
-                    Content = new PathIcon
-                    {
-                        Data = (StreamGeometry)Application.Current!.Resources["Icon.Close"]!,
-                        Width = 14, Height = 14,
-                        Foreground = UiTheme.B(ThemeToken.TextFaint),
-                    },
-                };
-                ToolTip.SetTip(delBtn, I18n.T("ui.message.4"));
-                Grid.SetColumn(delBtn, 2);
-                grid.Children.Add(delBtn);
-                delBtn.Click += async (_, _) =>
-                {
-                    if ((string)delBtn.Tag! != "armed")
-                    {
-                        delBtn.Tag = "armed";
-                        ((PathIcon)delBtn.Content!).Foreground = UiTheme.B(ThemeToken.Red);
-                        ToolTip.SetTip(delBtn, I18n.T("ui.message.7"));
-                        return;
-                    }
-                    _sessionPopup?.IsOpen = false;
-                    var wasCurrent = meta.Id == _controller.Agent?.CurrentSessionId;
-                    await _controller.DeleteSessionAsync(meta.Id);
-                    if (wasCurrent)
-                    {
-                        ClearChatForSessionSwitch(_controller.CurrentSessionTitle);   // 删的是当前会话：回放新当前会话
-                    }
-                };
-                listPanel.Children.Add(new Border { Child = grid });
-            }
-            if (sessions.Count == 0)
-            {
-                listPanel.Children.Add(new TextBlock
-                {
-                    Text = I18n.T("ui.no.archived.sessions.yet"),
-                    Foreground = UiTheme.B(ThemeToken.TextTertiary),
-                    FontSize = 13,
-                    Margin = new Thickness(12, 8),
-                });
-            }
-            // 会话可能很多：限制高度，超出滚动
-            panel.Children.Add(new ScrollViewer
-            {
-                MaxHeight = 300,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                Content = listPanel,
-            });
+            AddSessionBrowser(panel);
             panel.Children.Add(new Separator { Margin = new Thickness(8, 6), Background = UiTheme.B(ThemeToken.LineMenu) });
 
             var newItem = new Button
@@ -772,19 +672,8 @@ public partial class MainWindow : Window
             return;
         }
         _startupReplayed = true;
-        var transcript = _controller.GetTranscript();
-        RebuildStageRail();   // 启动自动加载：阶段轨随回放重建（锚点经 StartHint 匹配补登）
-        if (transcript.Count == 0)
-        {
-            return;   // 全新会话：保持问候引导
-        }
-        foreach (var (role, text, artifacts) in transcript)
-        {
-            _chatPanel!.Children.Add(BuildTranscriptItem(role, text, artifacts));
-        }
-        _lastKnownTotal = _controller.TranscriptCount;
-        _visibleFromEnd = transcript.Count;
-        ScrollToEnd();
+        RebuildStageRail();
+        RestorePage();
     }
 
     /// <summary>切换/新建会话后清空聊天区并回放历史（历史在会话存档中，不丢）。</summary>
@@ -805,17 +694,8 @@ public partial class MainWindow : Window
         _startupLogContent = null;
         UpdateSessionTitle();
 
-        // 回放历史消息（最近 40 条，assistant 走 Markdown 渲染）；光标对账供后续滚动加载
-        var transcript = _controller.GetTranscript();
-        foreach (var (role, text, artifacts) in transcript)
-        {
-            _chatPanel!.Children.Add(BuildTranscriptItem(role, text, artifacts));
-        }
-        _lastKnownTotal = _controller.TranscriptCount;
-        _visibleFromEnd = transcript.Count;
-        _historyExhausted = false;
-        RebuildStageRail();   // 阶段清单随会话切换重建（锚点由 BuildTranscriptItem 的 StartHint 匹配补登）
-        ScrollToEnd();
+        RebuildStageRail();
+        RestorePage();
     }
 
     /// <summary>刷新顶栏会话标题。</summary>
@@ -1060,9 +940,9 @@ public partial class MainWindow : Window
                     ResetWorkerCards();   // 子代理外层卡片随会话清空
                     _startupLogCard = null;
                     _startupLogContent = null;
-                    _lastKnownTotal = 0;   // 新会话：历史光标归零
-                    _visibleFromEnd = 0;
-                    _historyExhausted = false;
+                    _historyStart = _historyEnd = 0;
+                    _pageGeneration++;
+                    _loadingOlderHistory = false;
                     AddUserBubble(I18n.T("ui.new.conversation.started"));
                     return;
                 }
@@ -1182,8 +1062,8 @@ public partial class MainWindow : Window
 
     private async Task SendInputAsync()
     {
-        var text = _inputBox?.Text?.Trim() ?? "";
-        if (text.Length == 0 && _attachments.Count == 0)
+        var text = _inputBox?.Text ?? "";
+        if (string.IsNullOrWhiteSpace(text) && _attachments.Count == 0)
         {
             return;
         }
@@ -1256,7 +1136,11 @@ public partial class MainWindow : Window
             }
         }
 
-        return new ChatMessage(ChatRole.User, contents);
+        var message = new ChatMessage(ChatRole.User, contents);
+        if (attachments.Count > 0)
+            _controller.Agent?.SetOriginalInput(message, text, attachments.Select(a =>
+                new ArtifactFile(a.Name, a.AbsPath, null, Path.GetExtension(a.AbsPath).TrimStart('.').ToLowerInvariant(), "file")).ToList());
+        return message;
     }
 
     private static string GetMimeType(string path) => Path.GetExtension(path).ToLowerInvariant() switch
@@ -1802,6 +1686,8 @@ public partial class MainWindow : Window
 
     private void AddUserBubble(string text, List<SentAttachment>? attachments)
     {
+        if (_chatPanel!.Children.Any(c => c.Tag as string == "newer"))
+            DisplayPage(Math.Max(0, _controller.TranscriptCount - 40), tail: true);
         CollapseExecGroup();   // 新回合开始，收起上一组执行过程
         var stack = new StackPanel { Spacing = 6 };
         if (attachments is { Count: > 0 })
@@ -2754,7 +2640,11 @@ public partial class MainWindow : Window
     private void ScrollToEnd()
     {
         TrimChatHistory();
-        Dispatcher.UIThread.Post(() => _chatScroll?.ScrollToEnd(), DispatcherPriority.Background);
+        var generation = _pageGeneration;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (generation == _pageGeneration) _chatScroll?.ScrollToEnd();
+        }, DispatcherPriority.Background);
     }
 
     /// <summary>按角色构造对话记录条目（回放/滚动加载共用）：user 气泡、assistant 走 Markdown 渲染。
@@ -2857,157 +2747,6 @@ public partial class MainWindow : Window
         return new Border { Classes = { "assistantBubble" }, Child = render, Tag = "history" };
     }
 
-    /// <summary>回合结束时对账：会话记录新增的条数计入可视光标（新增条目都已在底部直播渲染）。</summary>
-    private void SyncHistoryCursor()
-    {
-        if (!_controller.Ready)
-        {
-            return;
-        }
-        var total = _controller.TranscriptCount;
-        if (total > _lastKnownTotal)
-        {
-            _visibleFromEnd += total - _lastKnownTotal;
-            _lastKnownTotal = total;
-            _historyExhausted = false;
-        }
-        else if (total < _lastKnownTotal)
-        {
-            // 总量回退（会话切换/清空兜底）：以新总数为基线，可见数收敛到不越界
-            _lastKnownTotal = total;
-            _visibleFromEnd = Math.Min(_visibleFromEnd, total);
-        }
-    }
-
-    /// <summary>滚动到顶（留 24dip 余量）时增量加载更早的历史记录。</summary>
-    private void OnChatScrollChanged(object? sender, ScrollChangedEventArgs e)
-    {
-        var sv = _chatScroll!;
-        UpdateActiveStageFromScroll();   // 阶段游标跟随阅读位置（开销极小：锚点数量≈阶段数）
-        if (_loadingOlderHistory || _historyExhausted)
-        {
-            return;
-        }
-        if (sv.Extent.Height <= sv.Viewport.Height)
-        {
-            return;   // 内容不足一屏，无滚动空间
-        }
-        if (sv.Offset.Y > 24)
-        {
-            return;
-        }
-        LoadOlderHistory();
-    }
-
-    /// <summary>向上滚动加载：取可视光标之前的一批记录插入聊天区顶部，并补偿滚动偏移保持视口不跳。</summary>
-    private void LoadOlderHistory()
-    {
-        var total = _controller.TranscriptCount;
-        var end = total - _visibleFromEnd;   // 最早一条未渲染记录的位置（从末尾计）
-        if (end <= 0)
-        {
-            _historyExhausted = true;
-            return;
-        }
-        var batch = _controller.GetTranscriptRange(_visibleFromEnd, Math.Min(40, end));
-        if (batch.Count == 0)
-        {
-            _historyExhausted = true;
-            return;
-        }
-        _loadingOlderHistory = true;
-        try
-        {
-            var prevExtent = _chatScroll!.Extent.Height;
-            for (var i = 0; i < batch.Count; i++)
-            {
-                _chatPanel!.Children.Insert(i, BuildTranscriptItem(batch[i].Role, batch[i].Text, batch[i].Artifacts));
-            }
-            _visibleFromEnd += batch.Count;
-            if (end - batch.Count <= 0)
-            {
-                _historyExhausted = true;
-                _chatPanel!.Children.Insert(0, new TextBlock
-                {
-                    Text = I18n.T("ui.history.all.loaded"),
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    FontSize = 12,
-                    Margin = new Thickness(0, 4),
-                    Foreground = UiTheme.B(ThemeToken.TextFaintDim),
-                    Tag = "history",
-                });
-            }
-            // 插入在顶部会把内容整体下推：把高度增量补偿进滚动偏移，视口停留在原内容上
-            Dispatcher.UIThread.Post(() =>
-            {
-                var grew = _chatScroll!.Extent.Height - prevExtent;
-                if (grew > 0)
-                {
-                    _chatScroll.Offset = _chatScroll.Offset.WithY(_chatScroll.Offset.Y + grew);
-                }
-                _loadingOlderHistory = false;
-            }, DispatcherPriority.Background);
-        }
-        catch
-        {
-            _loadingOlderHistory = false;
-        }
-    }
-
-    /// <summary>聊天历史裁剪：直播区控件树只进不出会让长会话/长驻进程累积大量视觉对象；
-    /// 直播子节点超过上限时从最旧端移除（被裁的记录条目回到"未渲染"，滚动到顶可重新加载）；
-    /// 回放/滚动加载的历史条目（Tag="history"）不计入、不裁剪；未决议卡片与活动思考行保留。</summary>
-    private void TrimChatHistory()
-    {
-        const int MaxLiveChildren = 300;
-        var children = _chatPanel!.Children;
-        var liveCount = 0;
-        foreach (var child in children)
-        {
-            if (child.Tag as string != "history")
-            {
-                liveCount++;
-            }
-        }
-        var allowed = liveCount - MaxLiveChildren;
-        if (allowed <= 0)
-        {
-            return;
-        }
-        List<Control>? remove = null;
-        foreach (var child in children)
-        {
-            if (remove is not null && remove.Count >= allowed)
-            {
-                break;
-            }
-            if (child.Tag as string == "history")
-            {
-                continue;   // 历史条目保留
-            }
-            if (child is Border { Classes: var cls } && cls.Contains("card") && !cls.Contains("resolved"))
-            {
-                continue;   // 未决议卡片保留
-            }
-            if (ReferenceEquals(child, _thinkLine))
-            {
-                continue;   // 活动中的思考行保留
-            }
-            (remove ??= new List<Control>()).Add(child);
-        }
-        if (remove is not null)
-        {
-            foreach (var c in remove)
-            {
-                children.Remove(c);
-                if (c.Tag as string == "msg")
-                {
-                    _visibleFromEnd = Math.Max(0, _visibleFromEnd - 1);
-                }
-            }
-        }
-    }
-
     // ───────────────────────── 状态条 ─────────────────────────
     private Popup? _modelPopup;
     private Popup? _fullPopup;
@@ -3015,7 +2754,11 @@ public partial class MainWindow : Window
     /// <summary>在目标按钮下方弹出手写下拉面板；点外部自动关闭。</summary>
     private void ShowDropdown(Button target, StackPanel panel, ref Popup? store)
     {
-        store?.IsOpen = false;
+        if (store != null)
+        {
+            store.IsOpen = false;
+            ((Panel)Content!).Children.Remove(store);
+        }
         var popup = new Popup
         {
             Placement = PlacementMode.BottomEdgeAlignedLeft,

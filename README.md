@@ -168,6 +168,12 @@ The rule is simple: for anything higher-risk, it stops and waits for your nod. S
 
 While a turn is running, the send button turns into a stop button (Esc works too) and whatever completed is kept; anything you type while busy is queued and sent automatically when the turn ends. If a turn fails — a network drop or a server timeout — the error card carries a Retry button that re-sends your original message as-is; on billing errors the retry sits next to the top-up shortcut, so recharging and re-running happen in the same place. Sessions are managed from the top-bar switcher: titles are generated from the first message, "new session" archives the old one instead of wiping it, and switching replays recent history — scroll to the top to keep loading older messages back to the session archive's start — with context and rolling summary intact. Any session can be distilled into a `session-` skill with one click — other sessions can `load_skill` those conclusions and outputs, and the skill survives session deletion.
 
+### Long-session replay and layered memory
+
+Click the session title in the main window to open the session list: unarchived sessions show by default, and you can search titles or verbatim message fragments across sessions and click a hit to jump to that message; enable "Show archived" to search and restore archived sessions. Replay shows the latest 40 messages by default; scroll up or click "Load earlier messages" to page back (three consecutive pages, then a step to an earlier page), and the reading position is saved per session and message. Every user and assistant message is appended to the session's raw record — repeated text keeps its own entry — and a local SQLite full-text index supports incremental search and rebuilds itself if damaged; the model can use `history_search` / `history_read` to read the current session's raw history, including compacted turns.
+
+"Manage memory" in the session list edits three layers of notes alongside the user layer (`memory/MEMORY.md`): working notes (`working.md`) hold the current session's tasks, constraints and todos; session notes (`notes.md` / `session-summary.txt`) belong to the session; enter a project name and click "Link project" to share project notes across same-named sessions in the same workspace. Local turns inject a per-layer note preview (about 1,200 characters each), and the model reads long notes in slices with `notes_read`; external IM turns do not receive the new notes. Context budgeting prefers the model's `context_window` (overridable via `Agent:ModelContextTokens`) and triggers tool-result folding, dedup, summarization and retention adjustments at 50% / 65% / 75% / 85%; early turns leave the model context only after archiving, summary generation and disk write all succeed — otherwise the original turns stay and retry next turn.
+
 ### It finishes what it starts
 
 A turn used to end the moment the model stopped talking: a flash-tier model would narrate "switching to a Python driver now…", emit no tool call, and sit there until you typed 继续 to nudge it along. The core now has a **turn-completion gate** at the end of every round — if the round produced no output at all, if the turn's own todo list still has open items, or if the closing line is just a plan ("next I'll…", "switching to…") with no tool call behind it, the Helper sends one continuation instruction on your behalf and keeps going. You get a `⏩ auto-continue (n/3)` log line instead of an idle input box.
@@ -363,6 +369,7 @@ cd src/AgentBrook.Agent && dotnet run
     "VisionModel": null,                  // model used by vision_check; null = the current chat model
     "SummaryMaxChars": 4000,              // character cap for the rolling summary
     "AutoContinueMode": "smart",          // smart = semantic recheck before continuing; on = regex only; off = no auto-continue
+    "ModelContextTokens": {},             // model name -> context window in tokens; falls back to the character budget when unset
     "SessionVersionKeep": 10              // version snapshots kept per session; older ones are reclaimed in the background after startup
   },
   "MCP": { "Servers": [ /* filesystem enabled; fetch and github as examples. Enable/disable/uninstall from Settings → Capabilities & Extensions → MCP Management (writes overrides/tombstones to workspace/mcp-user.json; applies when Helper restarts) */ ] },
@@ -379,6 +386,11 @@ Runtime state is generated automatically and stays out of version control:
 | Path | Contents |
 |---|---|
 | `workspace/session.json` | Conversation archive, restored on restart |
+| `workspace/sessions/<id>/transcript.jsonl` | Per-message raw session record (user and assistant messages, `original` text when displayed text differs, attachment metadata and multimodal content; repeated text keeps each entry) |
+| `workspace/sessions/<id>/working.md`, `notes.md`, `session-summary.txt` | Working / session notes and the generated session summary (editable from "Manage memory" in the session list) |
+| `workspace/sessions/.history.sqlite` | SQLite FTS5 history-search index (incremental over transcripts; damaged files are quarantined and rebuilt from the raw records) |
+| `workspace/sessions/active.txt` | Active session ID (restored on startup; background updates never change the selection) |
+| `workspace/memory/projects/<project-name SHA-256>.md` | Shared project notes for linked sessions (same-named sessions in a workspace share them; clear the project name to unlink) |
 | `workspace/models.json` | Model provider configuration (including the optional transcription model) |
 | `workspace/mcp-user.json` | User-level MCP config: servers added by the agent (`mcp_add_server`), enable/disable overrides from the settings page (same-name override) and uninstall tombstones for app-level entries (`Removed`); takes effect when Helper restarts |
 | `workspace/voice/voice-log.txt` | Voice input diagnostic log (capture sizes, engine, failure codes; never audio content) |
@@ -395,13 +407,14 @@ Runtime state is generated automatically and stays out of version control:
 
 ## Built-in tools
 
-Around 67 tools ship with the core, grouped by surface:
+Around 70 tools ship with the core, grouped by surface:
 
 | Surface | Tools |
 |---|---|
 | **Files** | `list_dir` `read_file` `write_file` `append_file` — all sandboxed to the workspace; `read_file` pages with `offset` and refuses text files over 32 MB |
 | **Shell** | `run_command` — timeout, output truncation (head and tail kept, error lines first), `tail_lines` / `grep` filters, refusal of destructive patterns, approval-gated |
 | **Memory** | `memory_read` `memory_write` `memory_append` `memory_search` `memory_pin` — pinned and recent entries injected in full, the rest title-only and searchable |
+| **History & notes** | `history_search` `history_read` `notes_read` — search and read the current session's raw history (including compacted turns) and working / session / project notes |
 | **Delegation** | `delegate_task` — hands a sub-task to a sub-agent with its own isolated context and returns only the conclusion; `capabilities` can request shell or MCP access (needs your approval) |
 | **Skills** | `list_skills` `load_skill` `create_skill` `install_skill` `skill_market` |
 | **MCP** | `mcp_list_servers` `mcp_add_server` `mcp_call` `mcp_tool_help` — plus every tool the configured servers expose |

@@ -103,7 +103,7 @@ public sealed class HelperImTurnExecutor : ITurnExecutor
                             autoApprove: !_interactiveApprovals)
                         : null;
                     using var interactionScope = router is null ? null : brook.BeginExternalInteraction(router);
-                    brook.ExternalTurnActive = true;              // 转写门控（必须先于 SwitchSession 的 Reconcile）
+                    brook.ExternalTurnActive = true;              // IM 调度器统一提交转写和快照
                     brook.AutoApproveExternalTurns = router is null;   // 无交互能力时的兜底策略
                     // IM 会话就位：**同会话也必须从 CURRENT 重载**——上一回合的提交由调度器推进，
                     // 进程内载入基线会落后一版（SwitchSessionAsync 同会话早返回不重载），
@@ -115,7 +115,8 @@ public sealed class HelperImTurnExecutor : ITurnExecutor
                     }
                     else
                     {
-                        await brook.SwitchSessionAsync(context.SessionId).ConfigureAwait(false);
+                        if (!await brook.SwitchSessionAsync(context.SessionId).ConfigureAwait(false))
+                            throw new InvalidOperationException("IM 会话暂不可用");
                     }
                     var (modelName, imageInput, videoInput) = _agentHost.GetModelCapabilities(brook.CurrentModel);   // 解析模型=主界面当前选中
 
@@ -272,7 +273,7 @@ public sealed class HelperImTurnExecutor : ITurnExecutor
                     foreach (var round in roundTexts)
                     {
                         // 还原脱敏占位符再落投影（与主路径一致）；加载侧同样还原，签名仍可比
-                        var text = RestoreDisplay(round).Trim();
+                        var text = RestoreDisplay(round);
                         if (text.Length == 0) continue;
                         commitEvents.Add(new(context.TurnId, roundIndex++, "assistant", text, null));
                     }
@@ -599,7 +600,10 @@ public sealed class HelperImTurnExecutor : ITurnExecutor
             Directory.CreateDirectory(dir);
             // 只镜像 session.json（点开会话可读 MAF 快照）；transcript.jsonl 由提交投影统一写入
             // （事件=user/assistant 全文各一条——流式增量不落盘，见 ExecuteAsync 注释）
-            File.WriteAllBytes(Path.Combine(dir, "session.json"), snapshot);
+            var path = Path.Combine(dir, "session.json");
+            var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            File.WriteAllBytes(temp, snapshot);
+            File.Move(temp, path, overwrite: true);
             // 列表时间戳由提交后钩子（Dispatcher.TurnCompleted → Touch）推进——执行器阶段触碰会"假活跃"
         }
         catch (Exception ex)

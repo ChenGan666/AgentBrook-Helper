@@ -13,6 +13,8 @@ public interface ISessionCommitSink
 
     /// <summary>把当前序列化快照经提交协议推进（版本目录+CURRENT，CAS expectedRevision）。</summary>
     Task CommitSnapshotAsync(string sessionId, string snapshotJson);
+    Task CommitSnapshotAsync(string sessionId, string snapshotJson, long expectedRevision) =>
+        CommitSnapshotAsync(sessionId, snapshotJson);
 
     /// <summary>读 CURRENT 指向版本的 payload；会话尚无 CURRENT → null（调用方走 CreateSession）。</summary>
     Task<string?> LoadCurrentSnapshotAsync(string sessionId);

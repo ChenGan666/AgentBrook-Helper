@@ -168,6 +168,12 @@ Helper 意外崩溃时会在工作区 `crash/` 留下崩溃现场（异常与堆
 
 回合进行中发送按钮变成停止键（按 Esc 同样有效），已完成的部分保留；忙碌时继续输入会自动排队，回合结束后逐条发送。回合失败时（网络中断、服务端超时等）错误卡片直接带「重试」按钮，原样重发你的消息；余额不足/卡失效的提示里，重试与充值入口并排——充值完原地重新执行。多会话由顶栏切换器管理：会话按首条消息自动命名，「新对话」归档旧会话而不是清空历史，切换后回放最近的对话——继续向上滚动会一路加载更早的消息，直到会话存档开头——上下文与前情摘要一起跟随。任何会话都能一键把成果沉淀为 `session-` 前缀技能——其他会话 `load_skill` 即可复用这些结论与产出，会话删除后技能依然保留。
 
+### 长会话回放与分层记忆
+
+主窗口点击会话标题打开会话列表：默认显示未归档会话，可按标题或消息原文片段跨会话搜索，点击结果定位到对应消息；勾选「显示已归档」可单独搜索并恢复归档会话。回放默认展示最近 40 条，向上滚动或点「加载更早消息」继续前翻（最多连续加载 3 页后切换到更早的一页），阅读位置按会话与消息位置保存。每条用户与助手消息都追加到会话原始记录，重复文字也作为独立条目保留；本地 SQLite 全文索引支持增量检索与损坏后自动重建，模型可用 `history_search` / `history_read` 翻查当前会话（含已压缩内容）的原文。
+
+会话列表的「管理记忆」可维护工作、会话、项目三层笔记（配合原有用户层 `memory/MEMORY.md`）：工作笔记 `working.md` 记录当前会话的任务、约束与待办，会话笔记 `notes.md` / `session-summary.txt` 随会话保存，填写项目名并「关联项目」后，同一工作区内同名会话共用项目笔记。本地对话每轮按层注入笔记预览（每层约 1,200 字符），长笔记由模型用 `notes_read` 分段读取；外部 IM 回合不注入新增笔记。上下文预算优先按模型 `context_window`（可用 `Agent:ModelContextTokens` 覆盖）估算，在 50% / 65% / 75% / 85% 分档触发旧工具结果折叠、去重、摘要与保留段调整；只有归档、摘要生成与写盘都成功后才从模型上下文移除早期轮次，失败则保留原轮次重试。
+
 ### 说到做到：任务没完不用你催
 
 过去回合的结束条件是"模型这一轮没再说话"——于是轻量模型常常说完"改用 Python 驱动，确保持续连接。"就安静了，你得手打一句「继续」才能接着跑。现在每一轮收尾都有**完成度门卫**：这一轮完全没有输出、本回合自己列的任务清单还有未完成项、或者收尾只是"接下来要做／改用某种方案"的计划句而背后没有工具调用，Helper 会自己补一条续跑指令继续干下去。界面上看到的是「⏩ 自动继续（n/3）」日志，而不是一个空转的输入框。
@@ -363,6 +369,7 @@ cd src/AgentBrook.Agent && dotnet run
     "VisionModel": null,                  // 看图核对（vision_check）用的模型；留空 = 当前对话模型
     "SummaryMaxChars": 4000,              // 滚动摘要的字符上限
     "AutoContinueMode": "smart",          // smart = 收尾前做语义复核；on = 只用正则；off = 关闭自动续跑
+    "ModelContextTokens": {},             // 模型名 → 上下文窗口（token）；未配置时按字符预算估算
     "SessionVersionKeep": 10              // 每个会话保留的版本快照数；更早的版本在启动后后台回收
   },
   "MCP": { "Servers": [ /* filesystem 已启用；fetch 与 github 为示例。可在 设置 → 能力与扩展 → MCP 管理 启停/卸载（写入 workspace/mcp-user.json 覆盖/墓碑，重启 Helper 生效） */ ] },
@@ -379,6 +386,11 @@ cd src/AgentBrook.Agent && dotnet run
 | 路径 | 内容 |
 |---|---|
 | `workspace/session.json` | 会话存档，重启恢复 |
+| `workspace/sessions/<id>/transcript.jsonl` | 会话逐条原始记录（用户与助手消息、原文 original、附件元数据与多模态内容；同一文字重复出现也逐条保留） |
+| `workspace/sessions/<id>/working.md`、`notes.md`、`session-summary.txt` | 工作 / 会话笔记与自动生成的会话摘要（会话列表「管理记忆」可编辑） |
+| `workspace/sessions/.history.sqlite` | 历史检索 SQLite FTS5 索引（增量读取 transcript，损坏时自动隔离并从原始记录重建） |
+| `workspace/sessions/active.txt` | 当前活动会话 ID（启动时优先恢复；后台更新不改变选择） |
+| `workspace/memory/projects/<项目名 SHA-256>.md` | 关联项目的共享笔记（同一工作区同名会话共用；清空项目名解除关联） |
 | `workspace/models.json` | 模型供应商配置（含可选的转写模型选择） |
 | `workspace/mcp-user.json` | 用户级 MCP 配置：智能体 `mcp_add_server` 新增、设置页启停（同名覆盖）与卸载应用级条目（`Removed` 墓碑），重启 Helper 生效 |
 | `workspace/voice/voice-log.txt` | 语音输入诊断日志（采集字节数/识别引擎/失败原因，不含语音内容） |
@@ -395,13 +407,14 @@ cd src/AgentBrook.Agent && dotnet run
 
 ## 内置工具
 
-核心内置约 67 个工具，按能力面分组：
+核心内置约 70 个工具，按能力面分组：
 
 | 能力面 | 工具 |
 |---|---|
 | **文件** | `list_dir` `read_file` `write_file` `append_file` —— 全部沙箱在 workspace 内；`read_file` 支持 `offset` 分段续读，超过 32 MB 的文本文件拒读 |
 | **命令行** | `run_command` —— 超时、输出截断（保头保尾、错误行前置）、`tail_lines` / `grep` 过滤，拒绝高危模式，需审批 |
 | **记忆** | `memory_read` `memory_write` `memory_append` `memory_search` `memory_pin` —— 置顶与最近的条目全文注入，其余只列标题、按需检索 |
+| **历史与笔记** | `history_search` `history_read` `notes_read` —— 检索/读取当前会话原文（含已压缩内容）与工作 / 会话 / 项目笔记 |
 | **委派** | `delegate_task` —— 把子任务交给拥有独立上下文的子智能体，只回传结论；可用 `capabilities` 申请执行命令或 MCP（需你批准） |
 | **技能** | `list_skills` `load_skill` `create_skill` `install_skill` `skill_market` |
 | **MCP** | `mcp_list_servers` `mcp_add_server` `mcp_call` `mcp_tool_help` —— 外加已配置服务器暴露的全部工具 |

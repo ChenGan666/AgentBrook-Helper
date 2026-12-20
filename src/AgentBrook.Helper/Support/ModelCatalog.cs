@@ -88,6 +88,8 @@ internal static class ModelCatalog
         p.ModelEndpoints = entries.Where(m => !string.IsNullOrWhiteSpace(m.Endpoints)).ToDictionary(m => m.Id, m => m.Endpoints);
         p.ModelParams = entries.Where(m => !string.IsNullOrWhiteSpace(m.Params)).ToDictionary(m => m.Id, m => m.Params);
         p.ModelInputTypes = entries.Where(m => !string.IsNullOrWhiteSpace(m.InputTypes)).ToDictionary(m => m.Id, m => m.InputTypes);
+        p.ContextWindows = entries.Where(m => m.ContextWindow is > 0 and <= int.MaxValue)
+            .ToDictionary(m => m.Id, m => (int)m.ContextWindow!.Value);
         if (!p.Models.Contains(p.ActiveModel) || !p.IsChatModel(p.ActiveModel))
             p.ActiveModel = p.Models.FirstOrDefault(p.IsChatModel) ?? "";
         if (!p.Models.Contains(p.ActiveMediaModel) || p.IsChatModel(p.ActiveMediaModel)) p.ActiveMediaModel = "";

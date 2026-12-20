@@ -71,7 +71,7 @@ public sealed class SessionStageStore
     {
         try
         {
-            File.WriteAllText(_file, JsonSerializer.Serialize(Stages));
+            DurableFile.Write(_file, JsonSerializer.Serialize(Stages));
         }
         catch { }
     }

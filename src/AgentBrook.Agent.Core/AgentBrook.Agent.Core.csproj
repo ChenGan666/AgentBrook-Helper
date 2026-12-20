@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Agents.AI" Version="1.22.0" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.14" />
     <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="*" />
     <PackageReference Include="ModelContextProtocol" Version="*" />
   </ItemGroup>
