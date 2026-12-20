@@ -16,8 +16,10 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Agents.AI" Version="1.22.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.14" />
-    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="*" />
-    <PackageReference Include="ModelContextProtocol" Version="*" />
+    <!-- 固定版本：禁止浮动到 Extensions 11.x 系（会与运行时包 10.x 冲突致发布版启动即 FileNotFound） -->
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="10.11.0" />
+    <!-- 2.4.x 是依赖 Microsoft.Extensions.Hosting.Abstractions 10.x 的最高版本；2.5.0 起要求 11.x -->
+    <PackageReference Include="ModelContextProtocol" Version="2.4.1" />
   </ItemGroup>
 
   <ItemGroup>

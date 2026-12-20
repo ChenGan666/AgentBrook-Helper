@@ -34,9 +34,10 @@ foreach ($rid in $runtimes) {
     $outDir = Join-Path $publishBase $rid
     Write-Host ""
     Write-Host "==> 正在发布 $rid -> $outDir"
-    # 删除旧 appsettings.json，确保 dotnet publish 用源文件覆盖
-    $staleSettings = Join-Path $outDir "appsettings.json"
-    if (Test-Path $staleSettings) { Remove-Item $staleSettings -Force }
+    # 清空旧发布目录：MSBuild 增量复制按源/目标时间戳判定，包降级后旧的高版本 DLL
+    # 会残留混入安装包（曾致 deps.json 声明 11.x 而落盘 10.x，安装后启动即 FileNotFound）。
+    # 同时覆盖原"删除旧 appsettings.json"的用途——整目录已清，dotnet publish 会重新拷入源文件。
+    if (Test-Path $outDir) { Remove-Item $outDir -Recurse -Force }
     dotnet publish $projectDir `
         -c $Configuration `
         -r $rid `

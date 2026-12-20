@@ -1,3 +1,10 @@
+1.0.201 修复发布版启动即报 FileNotFound：固定 Agent.Core 依赖版本并清理旧发布输出。
+
+【发布版启动崩溃（修复）】
+- 修复发布版 Helper 可能启动即报文件缺失 / 程序集版本冲突的问题：Agent.Core 的浮动依赖（Version="*"）改为固定版本——Microsoft.Extensions.AI.OpenAI 固定 10.11.0，ModelContextProtocol 固定 2.4.1
+- 避免 restore 时解析到 Extensions 11.x 系列而与运行时 10.x 冲突；ModelContextProtocol 2.4.1 是依赖 Hosting.Abstractions 10.x 的最高版本（2.5.0 起要求 11.x）
+- Windows 打包脚本（publish-helper.ps1）每次发布前先清空旧的 win-x64 / win-arm64 输出目录，防止降级后旧的高版本 DLL 按时间戳残留、混入安装包导致 deps.json 与实际程序集不一致
+
 1.0.200 修复历史回放异常隔离、会话索引缺行与连续启动失败安全恢复。
 
 【历史回放与启动安全（修复）】
