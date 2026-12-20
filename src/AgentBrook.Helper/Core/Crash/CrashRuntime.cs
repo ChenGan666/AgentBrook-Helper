@@ -18,6 +18,9 @@ internal static class CrashRuntime
     private static string _sessionStartedAt = "";
     private static bool _initialized;
 
+    internal static CrashSessionInfo? Previous { get; private set; }
+    internal static string PreviousLog { get; private set; } = "";
+
     public static bool Initialized => _initialized;
     public static string Root => _root;
 
@@ -68,20 +71,10 @@ internal static class CrashRuntime
                 AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
                 AppDomain.CurrentDomain.ProcessExit += (_, _) => MarkCleanExit();
 
-                if (prev is not null)
-                {
-                    var report = CrashDetector.DetectPrevious(_root, prev, prevLog, now);
-                    if (report is not null)
-                    {
-                        var diag = CrashDetector.ApplyAnalysis(report);
-                        report.Category = diag.Category;
-                        report.CauseTitle = diag.TitleKey;
-                        report.CauseDetail = diag.Evidence;
-                        CrashStorage.SaveReport(_root, report);
-                        PendingReport = report;
-                        PendingDiagnosis = diag;
-                    }
-                }
+                Previous = prev;
+                PreviousLog = prev == null ? "" : prevLog;
+                PendingReport = CrashDetector.DetectPrevious(_root, prev, PreviousLog);
+                if (PendingReport != null) PendingDiagnosis = CrashAnalyzer.Analyze(PendingReport);
                 Console.Error.WriteLine($"[crash] session start pid={Environment.ProcessId} version={version}" +
                     (PendingReport is null ? "" : $" detectedPreviousCrash={PendingReport.Id} category={PendingReport.Category}"));
                 _initialized = true;
@@ -134,7 +127,7 @@ internal static class CrashRuntime
             var dir = CrashStorage.PendingDir(_root);
             Directory.CreateDirectory(dir);
             var path = Path.Combine(dir, report.Id + ".json");
-            CrashStorage.WriteJsonAtomic(path, report);
+            if (!CrashStorage.WriteJsonAtomic(path, report)) CrashStorage.SaveReport(_root, report);
             try { Console.Error.WriteLine($"[fatal] {report.ExceptionType}: {report.ExceptionMessage}"); } catch { }
         }
         catch
@@ -172,6 +165,8 @@ internal static class CrashRuntime
             _root = "";
             _sessionStartedAt = "";
             _initialized = false;
+            Previous = null;
+            PreviousLog = "";
             PendingReport = null;
             PendingDiagnosis = null;
             CrashLog.ResetForTests();

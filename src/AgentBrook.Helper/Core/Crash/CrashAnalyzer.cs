@@ -38,6 +38,11 @@ internal static class CrashAnalyzer
             string.Join("\n", report.TopFrames.Select(f => $"{f.Image} {f.Symbol}")),
         });
 
+        if (report.StackTrace.Contains("[main thread] Environment_Exit", StringComparison.Ordinal)
+            && report.TopFrames.Any(f => f.Symbol.Contains("AvnSoftwareRenderTarget::SetFrame", StringComparison.Ordinal)))
+            return Build(CrashCategories.Render, "ui.crash.cause.render",
+                "Environment_Exit / AvnSoftwareRenderTarget::SetFrame (macOS)");
+
         foreach (var rule in Rules)
         {
             var match = MatchEvidence(strong, rule.Pattern);
@@ -50,8 +55,7 @@ internal static class CrashAnalyzer
         // 原生崩溃中常见的界面渲染栈帧（无显式库名时按帧名兜底）
         var frameText = string.Join(" ", report.TopFrames.Select(f => f.Image + " " + f.Symbol));
         if (frameText.Contains("Avalonia", StringComparison.OrdinalIgnoreCase)
-            || frameText.Contains("RenderTimer", StringComparison.OrdinalIgnoreCase)
-            || report.Signal.Contains("SIGSEGV", StringComparison.OrdinalIgnoreCase))
+            || frameText.Contains("RenderTimer", StringComparison.OrdinalIgnoreCase))
         {
             var firstFrame = FirstFrameText(report);
             if (!string.IsNullOrEmpty(firstFrame) && frameText.Length > 0)

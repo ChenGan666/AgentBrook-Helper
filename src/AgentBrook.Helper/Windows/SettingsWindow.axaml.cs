@@ -1,6 +1,5 @@
 ﻿using AgentBrook.Helper.Support;
 using AgentBrook.Helper.Core;
-using AgentBrook.Helper.Core.Crash;
 using AgentBrook.Helper.Views;
 using AgentBrook.Agent.Infrastructure;
 using AgentBrook.Agent.Plugins;
@@ -1060,6 +1059,12 @@ public partial class SettingsWindow : WindowBase
         var progressBar = this.FindControl<ProgressBar>("UpdateProgressBar");
         var progressText = this.FindControl<TextBlock>("UpdateProgressText");
 
+        if (App.IsProcessing)
+        {
+            if (updateHint is not null) updateHint.Text = I18n.T("ui.shutdown.busy");
+            if (upgradeBtn is not null) upgradeBtn.IsVisible = true;
+            return;
+        }
         if (updateHint is not null) updateHint.Text = I18n.T("ui.downloading.update");
         if (upgradeBtn is not null) upgradeBtn.IsVisible = false;
         if (progressPanel is not null) progressPanel.IsVisible = true;
@@ -1085,8 +1090,15 @@ public partial class SettingsWindow : WindowBase
         if (updateHint is not null) updateHint.Text = I18n.T("ui.download.complete.the.app.will.close.to.upgrade");
         if (progressText is not null) progressText.Text = "100%";
         await Task.Delay(800);
-        CrashRuntime.MarkCleanExit();   // 升级退出不是崩溃：清掉会话哨兵
-        Environment.Exit(0);
+        // 让 Avalonia 先关闭窗口并释放渲染资源。只有 desktop.Exit 才确认正常退出。
+        // 下载期间若开始了新任务，ShutdownRequested 会阻止退出，更新程序等待超时后放弃替换。
+        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop
+            && !desktop.TryShutdown())
+        {
+            if (updateHint is not null) updateHint.Text = I18n.T("ui.shutdown.busy");
+            if (progressPanel is not null) progressPanel.IsVisible = false;
+            if (upgradeBtn is not null) upgradeBtn.IsVisible = true;
+        }
     }
 
     private void ShowDownloadLink(string? url)

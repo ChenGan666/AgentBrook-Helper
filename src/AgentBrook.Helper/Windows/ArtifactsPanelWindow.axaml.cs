@@ -19,8 +19,25 @@ public partial class ArtifactsPanelWindow : Window
     /// <summary>面板固定宽度（DIP；定位换算与 XAML Width 保持一致）。</summary>
     public const double PanelWidth = 310;
 
-    /// <summary>层叠量（物理像素）：面板左缘压进主窗口客户区右缘的深度，衬在主窗口圆角后方。</summary>
+    /// <summary>层叠量（物理像素）：面板贴靠主窗口一侧压进主窗口客户区的深度，衬在主窗口圆角后方。</summary>
     public const double OverlapPx = 10;
+
+    /// <summary>面板外露角圆角半径（DIP，与主窗口圆角一致）。</summary>
+    public const double CornerRadiusSize = 8;
+
+    /// <summary>面板相对主窗口的停靠位置（决定四角圆角与贴靠侧边框，随主窗口位置动态切换）。</summary>
+    public enum DockSide
+    {
+        /// <summary>贴主窗口右缘（默认）：左缘直角衬进主窗口，右侧外露角圆角。</summary>
+        Right,
+        /// <summary>主窗口右侧放不下、改停左侧：右缘直角衬进主窗口，左侧外露角圆角。</summary>
+        Left,
+        /// <summary>两侧都放不下、夹进工作区的普通浮窗：四角全圆角、四边有框。</summary>
+        Free,
+    }
+
+    private Border? _panelRoot;
+    private DockSide? _dockSide;   // 最近一次应用的停靠侧（同侧不重复改属性）
 
     private static readonly IBrush PanelTextMain = UiTheme.B(ThemeToken.TextMain);
     private static readonly IBrush PanelTextDim = UiTheme.B(ThemeToken.TextTertiary);
@@ -33,11 +50,38 @@ public partial class ArtifactsPanelWindow : Window
     public ArtifactsPanelWindow()
     {
         InitializeComponent();
+        _panelRoot = this.FindControl<Border>("PanelRoot");
         var closeBtn = this.FindControl<Button>("CloseBtn");
         if (closeBtn is not null)
         {
             closeBtn.Click += (_, _) => CloseRequested?.Invoke();
         }
+    }
+
+    /// <summary>
+    /// 按停靠位置切换四角圆角与贴靠侧边框（主窗口左右互换时自动跟随）：
+    /// 贴主窗口的一侧直角（被主窗口圆角压住 / 衬在其后方），外露一侧圆角；脱离停靠的普通浮窗四角全圆角。
+    /// CornerRadius 参数顺序 = 左上、右上、右下、左下。
+    /// </summary>
+    public void SetDockSide(DockSide side)
+    {
+        if (_dockSide == side) return;
+        _dockSide = side;
+        _panelRoot ??= this.FindControl<Border>("PanelRoot");
+        if (_panelRoot is null) return;
+        var r = CornerRadiusSize;
+        _panelRoot.CornerRadius = side switch
+        {
+            DockSide.Right => new CornerRadius(0, r, r, 0),   // 左直角贴主窗口，右圆角外露
+            DockSide.Left => new CornerRadius(r, 0, 0, r),    // 右直角贴主窗口，左圆角外露
+            _ => new CornerRadius(r),                         // 普通浮窗：四角圆角
+        };
+        _panelRoot.BorderThickness = side switch
+        {
+            DockSide.Right => new Thickness(0, 1, 1, 1),      // 贴靠侧无边框（被主窗口压住）
+            DockSide.Left => new Thickness(1, 1, 0, 1),
+            _ => new Thickness(1),
+        };
     }
 
     /// <summary>按聚合产物全量重建面板（标题/计数/空态一并刷新，语言切换复用同一路径）。</summary>

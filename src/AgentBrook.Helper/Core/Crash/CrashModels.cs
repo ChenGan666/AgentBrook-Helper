@@ -59,6 +59,10 @@ internal sealed class CrashReport
     public string CauseDetail { get; set; } = "";
     /// <summary>提交状态：pending / uploaded / failed。</summary>
     public string SubmitState { get; set; } = "pending";
+    public int AttemptCount { get; set; }
+    public string LastAttemptAt { get; set; } = "";
+    public int? LastHttpStatus { get; set; }
+    public string LastError { get; set; } = "";
     public string ServerId { get; set; } = "";
     public string UploadedAt { get; set; } = "";
     /// <summary>用户对气泡提示的处理：ignored / repair_requested。</summary>

@@ -102,19 +102,31 @@ internal static class CrashStorage
             {
                 Directory.CreateDirectory(dir);
             }
-            var tmp = path + "." + Environment.ProcessId + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(value, JsonOptions));
-            File.Move(tmp, path, overwrite: true);
+            var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                using (var stream = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    JsonSerializer.Serialize(stream, value, JsonOptions);
+                    stream.Flush(flushToDisk: true);
+                }
+                File.Move(tmp, path, overwrite: true);
+            }
+            finally { if (File.Exists(tmp)) File.Delete(tmp); }
             return true;
         }
-        catch
+        catch (Exception ex)
         {
+            Console.Error.WriteLine($"[crash] write failed {Path.GetFileName(path)}: {ex.GetType().Name}");
             return false;
         }
     }
 
-    public static void SaveReport(string root, CrashReport report) =>
-        WriteJsonAtomic(ReportPath(root, report.Id), report);
+    internal static readonly object ReportGate = new();
+    public static bool SaveReport(string root, CrashReport report)
+    {
+        lock (ReportGate) return WriteJsonAtomic(ReportPath(root, report.Id), report);
+    }
 
     public static CrashReport? LoadReportFile(string path)
     {
@@ -124,7 +136,12 @@ internal static class CrashStorage
             {
                 return null;
             }
-            return JsonSerializer.Deserialize<CrashReport>(File.ReadAllText(path), JsonOptions);
+            var report = JsonSerializer.Deserialize<CrashReport>(File.ReadAllText(path), JsonOptions);
+            if (report == null || string.IsNullOrWhiteSpace(report.Id) || report.Id.Length > 64 ||
+                report.Id.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch != '-' && ch != '_')) return null;
+            report.TopFrames ??= [];
+            report.TopFrames.RemoveAll(f => f == null);
+            return report;
         }
         catch
         {

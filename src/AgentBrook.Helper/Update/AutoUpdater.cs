@@ -357,6 +357,18 @@ internal static class AutoUpdater
         return dir.Length == 0 || isDriveRoot ? null : dir;
     }
 
+    // 固定延时无法保证旧进程已释放渲染线程与单实例锁；取消退出时不动正在运行的应用。
+    internal static string MacWaitForExit(int pid) => $$"""
+        for ((n=0; n<60; n++)); do
+            kill -0 {{pid}} 2>/dev/null || break
+            sleep 1
+        done
+        if kill -0 {{pid}} 2>/dev/null; then
+            echo "Helper 仍在运行，已取消更新" >&2
+            exit 1
+        fi
+        """;
+
     /// <summary>
     /// macOS：下载 zip 整包（完整 .app bundle）→ 旁路脚本去隔离、重签、原子换入并重启。
     /// </summary>
@@ -404,7 +416,7 @@ internal static class AutoUpdater
         // LaunchServices 重启，失败可回滚旧版。
         scriptContent = $$"""
             #!/bin/bash
-            sleep 2
+            {{MacWaitForExit(Environment.ProcessId)}}
             APP_DIR="{{appDir}}"
             BUNDLE="$(dirname "$(dirname "$APP_DIR")")"
             NEW_APP="$(find "{{extractDir}}" -maxdepth 1 -name "*.app" | head -n 1)"

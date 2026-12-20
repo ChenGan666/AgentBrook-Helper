@@ -16,19 +16,13 @@ internal static class CrashRecoveryFlow
     /// <summary>在 App.OnFrameworkInitializationCompleted 中调用（气泡已挂载、初始化开始前）。</summary>
     public static void Start(AssistantController controller)
     {
-        // 后台补报（含本次检测到的崩溃记录；失败不影响本地/主流程）
-        _ = Task.Run(async () =>
-        {
-            try { await CrashUploader.RetryPendingAsync().ConfigureAwait(false); }
-            catch { }
-        });
+        _ = Task.Run(() => CrashCollector.RunAsync(controller));
+        if (CrashRuntime.PendingReport is { } report && CrashRuntime.PendingDiagnosis is { } diag)
+            Notify(controller, report, diag);
+    }
 
-        var report = CrashRuntime.PendingReport;
-        var diag = CrashRuntime.PendingDiagnosis;
-        if (report is null || diag is null)
-        {
-            return;
-        }
+    internal static void Notify(AssistantController controller, CrashReport report, CrashDiagnosis diag)
+    {
         // 在调用线程同步订阅启动终态（InitializeAsync 紧接着才启动，避免错过快速失败的 StartupFinished）
         var reached = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         void Done() => reached.TrySetResult(true);
@@ -150,28 +144,12 @@ internal static class CrashRecoveryFlow
             mutate(report);
             return;
         }
-        try
+        lock (CrashStorage.ReportGate)
         {
-            // 与后台补报并发：先把磁盘上的上报结果同步回来，避免覆盖 uploaded 状态
             var disk = CrashStorage.LoadReportFile(CrashStorage.ReportPath(root, report.Id));
-            if (disk is not null)
-            {
-                report.SubmitState = disk.SubmitState;
-                report.ServerId = disk.ServerId;
-                report.UploadedAt = disk.UploadedAt;
-                if (string.IsNullOrWhiteSpace(report.Category) && !string.IsNullOrWhiteSpace(disk.Category))
-                {
-                    report.Category = disk.Category;
-                    report.CauseTitle = disk.CauseTitle;
-                    report.CauseDetail = disk.CauseDetail;
-                }
-            }
             mutate(report);
-            CrashStorage.SaveReport(root, report);
-        }
-        catch
-        {
-            mutate(report);
+            if (disk != null) mutate(disk);
+            CrashStorage.SaveReport(root, disk ?? report);
         }
     }
 

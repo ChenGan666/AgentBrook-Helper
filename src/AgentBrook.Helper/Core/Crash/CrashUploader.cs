@@ -56,6 +56,10 @@ internal static class CrashUploader
         {
             return true;
         }
+        report.AttemptCount++;
+        report.LastAttemptAt = DateTimeOffset.UtcNow.ToString("O");
+        report.LastHttpStatus = null;
+        report.LastError = "";
         if (string.IsNullOrWhiteSpace(report.Category))
         {
             var diag = CrashAnalyzer.Analyze(report);
@@ -69,6 +73,7 @@ internal static class CrashUploader
             var json = JsonSerializer.Serialize(BuildPayload(report));
             using var content = new StringContent(json, Encoding.UTF8, "application/json");
             using var resp = await Http.PostAsync(url, content).ConfigureAwait(false);
+            report.LastHttpStatus = (int)resp.StatusCode;
             var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
             var ok = false;
             string? serverId = null;
@@ -87,7 +92,7 @@ internal static class CrashUploader
                     }
                     if (!ok && rootEl.TryGetProperty("message", out var msg) && msg.ValueKind == JsonValueKind.String)
                     {
-                        Console.Error.WriteLine($"[crash] upload rejected: {msg.GetString()}");
+                        report.LastError = CrashSanitizer.Sanitize(msg.GetString(), 200);
                     }
                 }
             }
@@ -95,20 +100,23 @@ internal static class CrashUploader
             {
                 ok = false;   // 非 JSON 响应不当作成功
             }
-            ok = ok && resp.IsSuccessStatusCode;
+            ok = ok && resp.IsSuccessStatusCode && string.Equals(serverId, report.Id, StringComparison.OrdinalIgnoreCase);
             if (ok)
             {
                 report.SubmitState = "uploaded";
                 report.ServerId = serverId ?? report.Id;
+                Console.Error.WriteLine($"[crash] uploaded id={report.Id} http={report.LastHttpStatus}");
                 report.UploadedAt = DateTimeOffset.Now.ToString("O");
                 PersistUploadState(root, report);
                 return true;
             }
-            Console.Error.WriteLine($"[crash] upload failed http={(int)resp.StatusCode} body={Truncate(body, 200)}");
+            if (string.IsNullOrWhiteSpace(report.LastError)) report.LastError = $"HTTP {(int)resp.StatusCode}: no valid acknowledgement";
+            Console.Error.WriteLine($"[crash] upload failed id={report.Id} http={report.LastHttpStatus} error={report.LastError}");
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"[crash] upload error: {ex.Message}");
+            report.LastError = CrashSanitizer.Sanitize(ex.Message, 200);
+            Console.Error.WriteLine($"[crash] upload error id={report.Id}: {report.LastError}");
         }
         report.SubmitState = "failed";
         PersistUploadState(root, report);
@@ -122,28 +130,14 @@ internal static class CrashUploader
         {
             return;
         }
-        try
+        lock (CrashStorage.ReportGate)
         {
-            var path = CrashStorage.ReportPath(root, report.Id);
-            var disk = CrashStorage.LoadReportFile(path);
-            if (disk is null)
+            var disk = CrashStorage.LoadReportFile(CrashStorage.ReportPath(root, report.Id));
+            if (disk != null)
             {
-                CrashStorage.SaveReport(root, report);
-                return;
+                report.UserAction = disk.UserAction;
+                report.PromptedAt = disk.PromptedAt;
             }
-            disk.SubmitState = report.SubmitState;
-            disk.ServerId = report.ServerId;
-            disk.UploadedAt = report.UploadedAt;
-            if (string.IsNullOrWhiteSpace(disk.Category) && !string.IsNullOrWhiteSpace(report.Category))
-            {
-                disk.Category = report.Category;
-                disk.CauseTitle = report.CauseTitle;
-                disk.CauseDetail = report.CauseDetail;
-            }
-            CrashStorage.SaveReport(root, disk);
-        }
-        catch
-        {
             CrashStorage.SaveReport(root, report);
         }
     }
@@ -160,12 +154,14 @@ internal static class CrashUploader
             }
             var reports = CrashStorage.LoadReports(root)
                 .Where(r => !string.Equals(r.SubmitState, "uploaded", StringComparison.OrdinalIgnoreCase))
-                .OrderByDescending(r => r.OccurredAt, StringComparer.Ordinal)
+                .OrderBy(r => r.LastAttemptAt, StringComparer.Ordinal)
+                .ThenByDescending(r => r.OccurredAt, StringComparer.Ordinal)
                 .Take(10)
                 .ToList();
             foreach (var report in reports)
             {
-                await UploadAndSaveAsync(report, root).ConfigureAwait(false);
+                try { await UploadAndSaveAsync(report, root).ConfigureAwait(false); }
+                catch (Exception ex) { Console.Error.WriteLine($"[crash] retry error: {ex.GetType().Name}"); }
             }
         }
         catch
@@ -197,7 +193,4 @@ internal static class CrashUploader
         }
         return AutoUpdater.DefaultServiceUrl;
     }
-
-    private static string Truncate(string? s, int max) =>
-        string.IsNullOrEmpty(s) ? "" : (s.Length > max ? s[..max] + "…" : s);
 }

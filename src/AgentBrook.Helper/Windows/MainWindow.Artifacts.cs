@@ -51,7 +51,7 @@ public partial class MainWindow
         this.PositionChanged += (_, _) => RepositionArtifactsWindow();
         this.ScalingChanged += (_, _) => RepositionArtifactsWindow();
         // z 序要求：面板恒在主窗口之下（MainWindow 压在面板上，层叠衬板效果）。
-        // 普通窗口天然满足静止态；用户点击面板会把它前置，点回主窗口即恢复（拖动/激活主窗口同理）。
+        // 点击面板会把面板激活/前置 → 面板 Activated 事件里立即把主窗口重新压回面板之上（见 RestoreMainWindowAboveArtifactsPanel）。
     }
 
     private void OnArtifactsPanelEvent(BrookEvent e)
@@ -133,6 +133,8 @@ public partial class MainWindow
         {
             _artifactsWindow = new ArtifactsPanelWindow();
             _artifactsWindow.CloseRequested += () => SetArtifactsPanel(false);
+            // 面板被点击/激活（macOS 点窗即前置、Windows 点窗即激活）：立刻把主窗口压回面板之上，面板只作主窗口下方的衬板
+            _artifactsWindow.Activated += (_, _) => RestoreMainWindowAboveArtifactsPanel();
         }
         return _artifactsWindow;
     }
@@ -158,8 +160,9 @@ public partial class MainWindow
             if (OperatingSystem.IsMacOS())
             {
                 // macOS：Topmost 仅映射 setLevel:（Floating/Normal），瞬时翻转不改变普通层内 z 序，
-                // 面板 Show(orderFront) 后主窗口仍在其下；Activate() = makeKeyAndOrderFront 显式提回面板之前。
+                // 面板 Show(orderFrontRegardless) 后会在主窗口之上；先原生同步排回主窗口下方，再 Activate() 提回主窗口。
                 // 面板 ShowActivated=False 不抢 key，无焦点漂移。
+                ArtifactsPanelNative.OrderWindowBelow(panel, this);
                 Activate();
             }
             else
@@ -179,8 +182,49 @@ public partial class MainWindow
     }
 
     /// <summary>
+    /// 面板被点击/激活时把主窗口重新压回面板之上（双平台）：面板是主窗口的衬板，点击面板不得让它跑到主窗口前面。
+    /// macOS：先在原始 Activated 回调里同步 orderWindow:below 立刻压回（避免先露一帧面板盖住主窗口），
+    /// 再异步 Activate() 把 key 还给主窗口（同步调用会被激活事务吞掉）；点击事件靠 ShowActivated=False + 直通点击照常生效。
+    /// Windows：Topmost 瞬时翻转 + Activate() 把主窗口提回面板之前并恢复激活态。
+    /// 挂在面板事件链上，任何异常都不得穿透（纯显示增强静默降级）。
+    /// </summary>
+    private void RestoreMainWindowAboveArtifactsPanel()
+    {
+        try
+        {
+            if (!IsVisible || !_artifactsPanelOpen || _artifactsWindow is null) return;
+            if (OperatingSystem.IsMacOS())
+            {
+                ArtifactsPanelNative.OrderWindowBelow(_artifactsWindow, this);
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    try
+                    {
+                        if (IsVisible) Activate();
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Trace.WriteLine($"[ArtifactsPanel] reactivate failed: {ex}");
+                    }
+                });
+            }
+            else
+            {
+                Topmost = true;
+                Topmost = false;
+                Activate();
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.WriteLine($"[ArtifactsPanel] restore order failed: {ex}");
+        }
+    }
+
+    /// <summary>
     /// 面板贴主窗口右缘外侧、与主窗口客户区同高，随主窗口移动/缩放/跨屏跟随；
-    /// 右侧越出工作区改贴主窗口左缘，仍放不下则夹紧进工作区。
+    /// 右侧越出工作区改贴主窗口左缘（镜像层叠），仍放不下则夹紧进工作区。
+    /// 贴靠位置同时切换面板四角圆角/边框（右贴/左贴/独立浮窗，见 ArtifactsPanelWindow.SetDockSide）。
     /// 对齐一律用 PointToScreen（后端权威换算，内含 DPI/标题栏/Windows 不可见悬边语义）：
     /// 早期手算 Position+DIP×scaling 在 Windows 上曾致底部溢出主窗口 ~60px。
     /// </summary>
@@ -194,24 +238,31 @@ public partial class MainWindow
         var pw = (int)Math.Ceiling(ArtifactsPanelWindow.PanelWidth * screen.Scaling);
         var pixelH = Math.Max(1, bottomRight.Y - topLeft.Y);
         var area = screen.WorkingArea;   // 物理像素
+        var overlap = (int)ArtifactsPanelWindow.OverlapPx;
         PixelPoint pos;
+        ArtifactsPanelWindow.DockSide side;
         if (bottomRight.X + pw <= area.Right)
         {
             // 贴客户区右缘并向左压进 OverlapPx：面板衬在主窗口右后方，左缘被主窗口圆角压住（z 序面板 < 主窗口）
-            pos = new PixelPoint(bottomRight.X - (int)ArtifactsPanelWindow.OverlapPx, topLeft.Y);
+            pos = new PixelPoint(bottomRight.X - overlap, topLeft.Y);
+            side = ArtifactsPanelWindow.DockSide.Right;
         }
         else if (topLeft.X - pw >= area.X)
         {
-            pos = new PixelPoint(topLeft.X - pw, topLeft.Y);   // 右侧越界：贴左缘
+            // 右侧越界：镜像贴主窗口左缘，并向右压进 OverlapPx 衬在左后方（右侧直角、左侧圆角）
+            pos = new PixelPoint(topLeft.X - pw + overlap, topLeft.Y);
+            side = ArtifactsPanelWindow.DockSide.Left;
         }
         else
         {
             var x = Math.Clamp(bottomRight.X, area.X, Math.Max(area.X, area.Right - pw));
             var y = Math.Clamp(topLeft.Y, area.Y, Math.Max(area.Y, area.Bottom - pixelH));
-            pos = new PixelPoint(x, y);   // 两侧都放不下：夹紧进工作区
+            pos = new PixelPoint(x, y);   // 两侧都放不下：夹紧进工作区（普通浮窗：四角全圆角）
+            side = ArtifactsPanelWindow.DockSide.Free;
         }
         _artifactsWindow.Position = pos;
         _artifactsWindow.Height = pixelH / screen.Scaling;   // 面板与主窗口同屏：像素高还原 DIP 等高
+        _artifactsWindow.SetDockSide(side);                  // 四角圆角/边框随停靠位置自动切换
     }
 
     /// <summary>按当前会话聚合产物刷新面板（面板未显示时跳过：展开入口必然触发一次）。

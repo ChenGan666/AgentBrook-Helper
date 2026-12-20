@@ -15,9 +15,10 @@
         CanResize="False">
 
     <!-- 右侧「任务产物」独立浮窗：贴主窗口右缘外侧、客户区同高跟随（MainWindow.Artifacts.cs 定位），
-         主窗口本体零改动（会话界面不挤压）。左缘直角贴住主窗口，右上/右下圆角对齐主窗体（Windows 11 DWM 默认 8px）；
+         主窗口本体零改动（会话界面不挤压）。贴主窗口一侧直角（衬在主窗口圆角后方）、外露侧圆角对齐主窗体（8px）；
+         主窗口右侧放不下改停左侧时由 SetDockSide 换成镜像圆角（左侧圆角/右侧直角），两侧都放不下时四角全圆角。
          内容底部留出缓冲避免列表行压到右下圆角。 -->
-    <Border CornerRadius="0,8,8,0" Background="{DynamicResource AbBrush.BgSidebar}" BorderBrush="{DynamicResource AbBrush.Line}"
+    <Border x:Name="PanelRoot" CornerRadius="0,8,8,0" Background="{DynamicResource AbBrush.BgSidebar}" BorderBrush="{DynamicResource AbBrush.Line}"
             BorderThickness="0,1,1,1">
         <DockPanel>
             <!-- 头部：标题 + 计数 + 关闭 -->

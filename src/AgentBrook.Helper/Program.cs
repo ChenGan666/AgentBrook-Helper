@@ -67,7 +67,9 @@ internal static class Program
             .UsePlatformDetect()
             .With(new Avalonia.AvaloniaNativePlatformOptions
             {
-                RenderingMode = new[] { Avalonia.AvaloniaNativeRenderingMode.Software },
+                // 避开 macOS RenderTimerLoop → AvnSoftwareRenderTarget::SetFrame 的原生崩溃路径。
+                RenderingMode = new[] { AvaloniaNativeRenderingMode.Metal, AvaloniaNativeRenderingMode.OpenGl,
+                    AvaloniaNativeRenderingMode.Software },
             })
             .LogToTrace();
 }
