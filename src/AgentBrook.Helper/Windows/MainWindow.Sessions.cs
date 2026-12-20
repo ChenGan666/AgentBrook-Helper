@@ -1,4 +1,4 @@
-using AgentBrook.Agent.Infrastructure;
+﻿using AgentBrook.Agent.Infrastructure;
 using AgentBrook.Helper.Support;
 using Avalonia;
 using Avalonia.Controls;
@@ -6,6 +6,9 @@ using Avalonia.Automation;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using static AgentBrook.Agent.Infrastructure.CoreStrings;
 
 namespace AgentBrook.Helper.Windows;
@@ -107,6 +110,50 @@ public partial class MainWindow
             finally { if (pending == request) pending = null; }
         }
 
+        // 操作图标只在鼠标经过列表项时显示，平时不占标题区域。
+        list.Styles.Add(new Style(x => x.OfType<StackPanel>().Class("sessionActions"))
+        {
+            Setters = { new Setter(IsVisibleProperty, false) }
+        });
+        list.Styles.Add(new Style(x =>
+            x.OfType<ListBoxItem>().Class(":pointerover").Descendant().OfType<StackPanel>().Class("sessionActions"))
+        {
+            Setters = { new Setter(IsVisibleProperty, true) }
+        });
+        // 滚动期间暂不显示悬停操作，避免快速滚过各行时反复切换布局与闪烁。
+        list.Styles.Add(new Style(x =>
+            x.OfType<ListBox>().Class("scrolling").Descendant().OfType<StackPanel>().Class("sessionActions"))
+        {
+            Setters = { new Setter(IsVisibleProperty, false) }
+        });
+        list.Styles.Add(new Style(x => x.OfType<StackPanel>().Class("sessionActions").Class("editing"))
+        {
+            Setters = { new Setter(IsVisibleProperty, true) }
+        });
+        var scrollIdle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+        scrollIdle.Tick += (_, _) =>
+        {
+            scrollIdle.Stop();
+            list.Classes.Remove("scrolling");
+        };
+        ScrollViewer? listScroll = null;
+        void OnListScroll(object? _, ScrollChangedEventArgs e)
+        {
+            if (Math.Abs(e.OffsetDelta.Y) < 0.01) return;
+            if (!list.Classes.Contains("scrolling")) list.Classes.Add("scrolling");
+            scrollIdle.Stop();
+            scrollIdle.Start();
+        }
+        void AttachListScroll()
+        {
+            var sv = list.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+            if (ReferenceEquals(sv, listScroll)) return;
+            if (listScroll is not null) listScroll.ScrollChanged -= OnListScroll;
+            listScroll = sv;
+            if (listScroll is not null) listScroll.ScrollChanged += OnListScroll;
+        }
+        list.AttachedToVisualTree += (_, _) => AttachListScroll();
+        list.Loaded += (_, _) => AttachListScroll();
         list.ItemTemplate = new FuncDataTemplate<SessionRow>((row, _) =>
         {
             // 刷新虚拟列表时，Avalonia 会先将回收行的 DataContext 清空。
@@ -121,7 +168,7 @@ public partial class MainWindow
                 Content = new TextBlock
                 {
                     Text = (meta.Id == agent.CurrentSessionId ? "✓ " : "") + meta.Title,
-                    TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 202
+                    TextTrimming = TextTrimming.CharacterEllipsis
                 },
                 HorizontalContentAlignment = HorizontalAlignment.Left, HorizontalAlignment = HorizontalAlignment.Stretch, Background = Brushes.Transparent,
                 Padding = new Thickness(2), MinHeight = 24
@@ -138,7 +185,8 @@ public partial class MainWindow
                 catch (Exception e) { status.Text = e.Message; }
             };
             ToolTip.SetTip(open, meta.Title);
-            var line = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            // 操作图标显隐不改变行高，避免滚动经过各行时列表上下抖动。
+            var line = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), MinHeight = 28 };
             line.Children.Add(open);
             line.Children.Add(title);
             box.Children.Add(line);
@@ -147,7 +195,10 @@ public partial class MainWindow
                 Text = match.Preview.ReplaceLineEndings(" "), TextTrimming = TextTrimming.CharacterEllipsis,
                 Foreground = UiTheme.B(ThemeToken.TextTertiary), FontSize = 12
             });
-            var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 1 };
+            var actions = new StackPanel
+            {
+                Orientation = Orientation.Horizontal, Spacing = 1, Classes = { "sessionActions" }
+            };
             void ActionButton(string path, string label, Func<Button, Task> run)
             {
                 var b = SessionButton(path, label, path == PinIcon && meta.Pinned);
@@ -173,6 +224,7 @@ public partial class MainWindow
                 }
                 else
                 {
+                    actions.Classes.Add("editing");
                     open.IsVisible = false;
                     title.IsVisible = true;
                     title.Focus();
@@ -206,7 +258,14 @@ public partial class MainWindow
         });
         search.TextChanged += (_, _) => Refresh();
         archived.IsCheckedChanged += (_, _) => Refresh();
-        panel.DetachedFromVisualTree += (_, _) => pending?.Cancel();
+        panel.DetachedFromVisualTree += (_, _) =>
+        {
+            pending?.Cancel();
+            scrollIdle.Stop();
+            list.Classes.Remove("scrolling");
+            if (listScroll is not null) listScroll.ScrollChanged -= OnListScroll;
+            listScroll = null;
+        };
         Refresh();
     }
 

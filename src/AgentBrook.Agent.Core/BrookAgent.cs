@@ -66,6 +66,7 @@ public sealed partial class BrookAgent : IAsyncDisposable
     public void AttachSessionPersistence(Infrastructure.ISessionCommitSink? persistence) => _persistence = persistence;
     private readonly List<string> _archiveIndex = [];   // 档案索引条目：折叠的工具结果 / 被裁对话原文 → 存档路径
     private bool _titleAutoSet;   // 本会话标题是否已从首条用户消息自动生成
+    private const int AutoTitleMaxChars = 32;   // 会话列表标题宽度：留足显示空间，过长再省略号
 
     // ── 会话转写（显示用全量历史）：与 LLM 上下文解耦，压缩不裁剪、只增不删 ──
     private List<TranscriptEntry> _transcript = new();
@@ -1407,7 +1408,7 @@ public sealed partial class BrookAgent : IAsyncDisposable
         if (!_titleAutoSet && !string.IsNullOrWhiteSpace(messageText))
         {
             var title = messageText.Trim().Replace("\n", " ");
-            if (title.Length > 18) title = title[..18] + "…";
+            if (title.Length > AutoTitleMaxChars) title = title[..AutoTitleMaxChars] + "…";
             _sessions.SetTitle(_sessionId, title);
             _titleAutoSet = true;
             SessionTitleChanged?.Invoke(title);
