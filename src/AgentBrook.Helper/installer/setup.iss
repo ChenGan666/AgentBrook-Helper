@@ -74,7 +74,7 @@ Name: "autostart"; Description: "开机自动启动"; GroupDescription: "其他�
 #ifdef SourceDir
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 #else
-Source: "..\..\publish\win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\publish\win-{#Arch}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 #endif
 
 [Icons]
@@ -97,24 +97,48 @@ Filename: "{app}\AgentBrook.Helper.exe"; Description: "启动 AgentBrook Helper"
 Type: filesandordirs; Name: "{app}\logs"
 
 [Code]
-// Helper 自动更新：Helper 下载安装包后以
-//   /SP- /SILENT /NOCANCEL /NORESTART /CLOSEAPPLICATIONS /DIR="..." /LOG="..." /AGENTBROOK_RESTART="<Helper.exe 完整路径>"
-// 启动安装程序，然后自行退出，把程序文件让给它覆盖。安装程序结束时（成功、失败、被关闭都一样）由这里把 Helper
-// 重新拉起来，不让用户面对一个消失的应用。手动双击安装时没有这个参数，行为不变（仍由 [Run] 里的"启动"复选框决定）。
-// ExecAsOriginalUser：上一次安装选的是"所有用户"时，安装程序会提权运行，重新拉起必须回到启动它的普通用户身份。
-procedure DeinitializeSetup();
-var
-  RelaunchExe: String;
-  ResultCode: Integer;
+// 兼容旧客户端传来的路径，仅用作自动更新标记。只启动本次安装的程序。
+function IsAutoUpdate: Boolean;
 begin
-  RelaunchExe := ExpandConstant('{param:AGENTBROOK_RESTART|-}');
-  if (RelaunchExe <> '-') and FileExists(RelaunchExe) then
+  Result := ExpandConstant('{param:AGENTBROOK_RESTART|}') <> '';
+end;
+
+// Helper 会先观察安装程序是否启动成功，然后才退出。不要在此之前覆盖文件或启动新实例。
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  I: Integer;
+begin
+  Result := '';
+  if not IsAutoUpdate then Exit;
+  Log('Waiting for AgentBrook Helper to exit');
+  for I := 1 to 300 do
   begin
-    try
-      ExecAsOriginalUser(RelaunchExe, '', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
-    except
-      // 提权交接等极少见的情况下拿不到原始用户身份：宁可不拉起，也不在安装结束时弹运行时错误
-      ResultCode := 0;
-    end;
+    if not CheckForMutexes('Global\AgentBrook.Helper.Singleton') then Exit;
+    Sleep(100);
   end;
+  Result := 'AgentBrook Helper is still running. Please close it and retry.';
+  Log(Result);
+end;
+
+// ssDone 只在安装成功后触发。提权安装时也应以原用户身份启动。
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ResultCode: Integer;
+  ErrorText: String;
+begin
+  if CurStep <> ssDone then Exit;
+  if not IsAutoUpdate then Exit;
+  try
+    if ExecAsOriginalUser(ExpandConstant('{app}\AgentBrook.Helper.exe'), '',
+        ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode) then
+    begin
+      Log('AgentBrook Helper relaunched');
+      Exit;
+    end;
+    ErrorText := SysErrorMessage(ResultCode);
+  except
+    ErrorText := GetExceptionMessage;
+  end;
+  Log('AgentBrook Helper relaunch failed: ' + ErrorText);
+  SuppressibleMsgBox('Please start AgentBrook Helper manually. ' + ErrorText, mbError, MB_OK, IDOK);
 end;

@@ -587,38 +587,17 @@ public partial class MainWindow : Window
             AddSessionBrowser(panel);
             panel.Children.Add(new Separator { Margin = new Thickness(8, 6), Background = UiTheme.B(ThemeToken.LineMenu) });
 
-            var newItem = new Button
-            {
-                Classes = { "menuItem" },
-                Content = "＋  " + I18n.T("ui.new.chat"),
-                Foreground = UiTheme.B(ThemeToken.TextOption),
-            };
+            var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            var newItem = SessionButton("M4 12H20 M12 4V20", I18n.T("ui.new.chat"));
             newItem.Click += async (_, _) =>
             {
                 _sessionPopup?.IsOpen = false;
                 await _controller.NewSessionAsync();   // __clear__ 事件负责清屏
                 UpdateSessionTitle();
             };
-            panel.Children.Add(newItem);
-
-            var distillItem = new Button
-            {
-                Classes = { "menuItem" },
-                Padding = new Thickness(10, 6),
-                Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 },
-                Foreground = UiTheme.B(ThemeToken.TextOption),
-            };
-            ((StackPanel)distillItem.Content!).Children.Add(new PathIcon
-            {
-                Data = (StreamGeometry)Application.Current!.Resources["Icon.Save"]!,
-                Width = 14, Height = 14,
-                Foreground = UiTheme.B(ThemeToken.TextOption),
-            });
-            ((StackPanel)distillItem.Content!).Children.Add(new TextBlock
-            {
-                Text = I18n.T("ui.distill.this.session.into.a.skill"),
-                VerticalAlignment = VerticalAlignment.Center,
-            });
+            footer.Children.Add(newItem);
+            var distillItem = SessionButton("M3 3H16L21 8V21H3Z M7 3V10H16V3 M7 21V14H17V21",
+                I18n.T("ui.distill.this.session.into.a.skill"));
             distillItem.Click += (_, _) =>
             {
                 _sessionPopup?.IsOpen = false;
@@ -627,7 +606,8 @@ public partial class MainWindow : Window
                     ? I18n.T("ui.session.distilled.into.skill.value.in.any.other.session.just.ask.me.to.load.skill.it", name)
                     : I18n.T("ui.distill.failed.value", error));
             };
-            panel.Children.Add(distillItem);
+            footer.Children.Add(distillItem);
+            panel.Children.Add(footer);
         }
         ShowDropdown(anchor, panel, ref _sessionPopup);
     }

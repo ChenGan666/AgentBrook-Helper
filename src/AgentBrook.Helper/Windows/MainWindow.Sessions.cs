@@ -2,6 +2,7 @@ using AgentBrook.Agent.Infrastructure;
 using AgentBrook.Helper.Support;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Automation;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -11,6 +12,40 @@ namespace AgentBrook.Helper.Windows;
 
 public partial class MainWindow
 {
+    // 24 × 24 SVG 路径，描边随主题切换。按钮保留可访问名称与键盘焦点。
+    private const string PinIcon = "M15 3L21 9 M16 4L9 9 5 9 15 19 15 15 20 8 M10 14L3 21";
+    private const string EditIcon = "M14 5L19 10 M4 15L16 3Q17 2 18 3L21 6Q22 7 21 8L9 20 3 21Z";
+    private const string ArchiveIcon = "M3 3H21V8H3Z M5 8V21H19V8 M10 12H14";
+    private const string RestoreIcon = "M3 11L12 3 21 11 M12 3V16 M3 16V21H21V16";
+    private const string TrashIcon = "M3 6H21 M9 6V3H15V6 M5 6L6 21H18L19 6 M10 10V17 M14 10V17";
+    private const string ConfirmIcon = "M4 12L9 17 20 6";
+    private const string MemoryIcon = "M5 3H20V21H5Q3 21 3 19V5Q3 3 5 3Z M7 3V21 M11 8H16 M11 12H15";
+
+    private static Button SessionButton(string path, string label, bool active = false)
+    {
+        var button = new Button
+        {
+            Classes = { "iconBtn" }, Width = 28, Height = 28, MinWidth = 0, MinHeight = 0,
+            Padding = new Thickness(0), VerticalContentAlignment = VerticalAlignment.Center,
+            HorizontalContentAlignment = HorizontalAlignment.Center
+        };
+        SetSessionIcon(button, path, label, active ? ThemeToken.AccentText : ThemeToken.TextOption);
+        return button;
+    }
+
+    private static void SetSessionIcon(Button button, string path, string label, ThemeToken color)
+    {
+        var canvas = new Canvas { Width = 24, Height = 24 };
+        canvas.Children.Add(new Avalonia.Controls.Shapes.Path
+        {
+            Data = StreamGeometry.Parse(path), Stroke = UiTheme.B(color), StrokeThickness = 1.8,
+            StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round
+        });
+        button.Content = new Viewbox { Width = 18, Height = 18, Child = canvas };
+        AutomationProperties.SetName(button, label);
+        ToolTip.SetTip(button, label);
+    }
+
     private sealed record SessionRow(SessionMeta Meta, HistoryMatch? Match, string Section);
 
     private void AddSessionBrowser(StackPanel panel)
@@ -20,7 +55,8 @@ public partial class MainWindow
         var archived = new CheckBox { Content = L("显示已归档", "Show archived", "Tampilkan arsip") };
         var status = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
         var list = new ListBox { MaxHeight = 320, Background = Brushes.Transparent };
-        var notes = new Button { Content = L("管理记忆", "Memory", "Memori"), HorizontalAlignment = HorizontalAlignment.Right };
+        var notes = SessionButton(MemoryIcon, L("管理记忆", "Memory", "Memori"));
+        notes.HorizontalAlignment = HorizontalAlignment.Right;
         var header = new DockPanel { Margin = new Thickness(0, 4) };
         DockPanel.SetDock(archived, Dock.Left);
         header.Children.Add(archived);
@@ -85,9 +121,9 @@ public partial class MainWindow
                 Content = new TextBlock
                 {
                     Text = (meta.Id == agent.CurrentSessionId ? "✓ " : "") + meta.Title,
-                    TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 300
+                    TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 202
                 },
-                HorizontalAlignment = HorizontalAlignment.Stretch, Background = Brushes.Transparent,
+                HorizontalContentAlignment = HorizontalAlignment.Left, HorizontalAlignment = HorizontalAlignment.Stretch, Background = Brushes.Transparent,
                 Padding = new Thickness(2), MinHeight = 24
             };
             open.Click += async (_, _) =>
@@ -101,32 +137,34 @@ public partial class MainWindow
                 }
                 catch (Exception e) { status.Text = e.Message; }
             };
-            box.Children.Add(open);
-            box.Children.Add(title);
+            ToolTip.SetTip(open, meta.Title);
+            var line = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            line.Children.Add(open);
+            line.Children.Add(title);
+            box.Children.Add(line);
             if (row.Match is { } match) box.Children.Add(new TextBlock
             {
                 Text = match.Preview.ReplaceLineEndings(" "), TextTrimming = TextTrimming.CharacterEllipsis,
                 Foreground = UiTheme.B(ThemeToken.TextTertiary), FontSize = 12
             });
-            var actions = new WrapPanel();
-            Button ActionButton(string label, Func<Button, Task> run)
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 1 };
+            void ActionButton(string path, string label, Func<Button, Task> run)
             {
-                var b = new Button { Content = label, FontSize = 12, Padding = new Thickness(6, 2), MinHeight = 24 };
+                var b = SessionButton(path, label, path == PinIcon && meta.Pinned);
                 b.Click += async (_, _) =>
                 {
                     try { if (!_controller.Busy) await run(b); }
                     catch (Exception e) { status.Text = e.Message; }
                 };
                 actions.Children.Add(b);
-                return b;
             }
-            ActionButton(meta.Pinned ? L("取消置顶", "Unpin", "Lepas") : L("置顶", "Pin", "Sematkan"), _ =>
+            ActionButton(PinIcon, meta.Pinned ? L("取消置顶", "Unpin", "Lepas") : L("置顶", "Pin", "Sematkan"), _ =>
             {
                 agent.LegacySessions.SetFlags(meta.Id, !meta.Pinned, meta.Archived);
                 Refresh();
                 return Task.CompletedTask;
             });
-            ActionButton(L("重命名", "Rename", "Ubah nama"), b =>
+            ActionButton(EditIcon, L("重命名", "Rename", "Ubah nama"), b =>
             {
                 if (title.IsVisible)
                 {
@@ -139,22 +177,22 @@ public partial class MainWindow
                     title.IsVisible = true;
                     title.Focus();
                     title.SelectAll();
-                    b.Content = L("保存", "Save", "Simpan");
+                    SetSessionIcon(b, ConfirmIcon, L("保存", "Save", "Simpan"), ThemeToken.AccentText);
                 }
                 return Task.CompletedTask;
             });
-            ActionButton(meta.Archived ? L("恢复", "Restore", "Pulihkan") : L("归档", "Archive", "Arsipkan"), _ =>
+            ActionButton(meta.Archived ? RestoreIcon : ArchiveIcon, meta.Archived ? L("恢复", "Restore", "Pulihkan") : L("归档", "Archive", "Arsipkan"), _ =>
             {
                 agent.LegacySessions.SetFlags(meta.Id, meta.Pinned, !meta.Archived);
                 Refresh();
                 return Task.CompletedTask;
             });
-            ActionButton(L("移至回收站", "Move to trash", "Buang"), async b =>
+            ActionButton(TrashIcon, L("移至回收站", "Move to trash", "Buang"), async b =>
             {
                 if (b.Tag == null)
                 {
                     b.Tag = true;
-                    b.Content = L("确认移除", "Confirm", "Konfirmasi");
+                    SetSessionIcon(b, ConfirmIcon, L("确认移除", "Confirm removal", "Konfirmasi"), ThemeToken.Red);
                     return;
                 }
                 var active = agent.CurrentSessionId == meta.Id;
@@ -162,7 +200,8 @@ public partial class MainWindow
                 if (active) ClearChatForSessionSwitch(agent.CurrentSessionTitle);
                 Refresh();
             });
-            box.Children.Add(actions);
+            Grid.SetColumn(actions, 1);
+            line.Children.Add(actions);
             return box;
         });
         search.TextChanged += (_, _) => Refresh();
@@ -184,7 +223,10 @@ public partial class MainWindow
         header.Children.Add(link);
         header.Children.Add(project);
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        var tabs = new TabControl();
+        var tabs = new TabControl
+        {
+            ItemsPanel = new FuncTemplate<Panel>(() => new StackPanel { Orientation = Orientation.Horizontal })
+        };
         foreach (var (scope, label) in new[]
         {
             ("working", L("工作 · 当前任务", "Working", "Tugas")),
@@ -234,7 +276,11 @@ public partial class MainWindow
             DockPanel.SetDock(save, Dock.Bottom);
             page.Children.Add(save);
             page.Children.Add(box);
-            tabs.Items.Add(new TabItem { Header = label, Content = page });
+            tabs.Items.Add(new TabItem
+            {
+                Header = new TextBlock { Text = label, FontSize = 14, TextWrapping = TextWrapping.NoWrap },
+                Padding = new Thickness(10, 8), MinWidth = 0, Content = page
+            });
         }
         var content = new DockPanel { Margin = new Thickness(16) };
         DockPanel.SetDock(header, Dock.Top);
@@ -242,7 +288,7 @@ public partial class MainWindow
         content.Children.Add(header);
         content.Children.Add(status);
         content.Children.Add(tabs);
-        var window = new Window { Title = agent.CurrentSessionTitle, Content = content, Width = 660, Height = 510,
+        var window = new Window { Title = agent.CurrentSessionTitle, Content = content, Width = 660, MinWidth = 540, Height = 510,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = UiTheme.B(ThemeToken.BgControl) };
         await window.ShowDialog(this);
     }
