@@ -22,11 +22,12 @@ internal sealed class ConversationIndex(string directory)
                 try
                 {
                     using var db = new SqliteConnection(new SqliteConnectionStringBuilder
-                        { DataSource = _path, Pooling = false }.ToString());
+                        { DataSource = _path, Pooling = false, DefaultTimeout = 2 }.ToString());
                     db.Open();
                     using var init = db.CreateCommand();
                     init.CommandText = """
                         CREATE TABLE IF NOT EXISTS source(session TEXT PRIMARY KEY, bytes INTEGER, modified INTEGER, lines INTEGER);
+                        CREATE TABLE IF NOT EXISTS coverage(session TEXT PRIMARY KEY, entries INTEGER);
                         CREATE TABLE IF NOT EXISTS message(id INTEGER PRIMARY KEY, session TEXT, seq INTEGER, role TEXT,
                             body TEXT, attachment TEXT, display TEXT, artifacts TEXT, local INTEGER, UNIQUE(session,seq));
                         CREATE VIRTUAL TABLE IF NOT EXISTS lookup USING fts5(body, content='message', content_rowid='id', tokenize='trigram');
@@ -52,14 +53,14 @@ internal sealed class ConversationIndex(string directory)
     {
         using var cmd = db.CreateCommand();
         cmd.Transaction = transaction;
-        cmd.CommandText = "DELETE FROM message WHERE session=$id; DELETE FROM source WHERE session=$id";
+        cmd.CommandText = "DELETE FROM message WHERE session=$id; DELETE FROM source WHERE session=$id; DELETE FROM coverage WHERE session=$id";
         cmd.Parameters.AddWithValue("$id", id);
         cmd.ExecuteNonQuery();
     }
 
     public void Forget(string id) => WithDb(db => { Clear(db, id); return 0; });
 
-    private void Sync(SqliteConnection db, string id, CancellationToken token)
+    private void Sync(SqliteConnection db, string id, CancellationToken token, bool verify = false)
     {
         var info = new FileInfo(Path.Combine(directory, id, "transcript.jsonl"));
         if (!info.Exists) { Clear(db, id); return; }
@@ -68,7 +69,8 @@ internal sealed class ConversationIndex(string directory)
         var modified = info.LastWriteTimeUtc.Ticks;
         using (var state = db.CreateCommand())
         {
-            state.CommandText = "SELECT bytes,modified,lines FROM source WHERE session=$id";
+            state.CommandText = "SELECT bytes,modified,lines FROM source WHERE session=$id" +
+                (verify ? " AND (SELECT entries FROM coverage WHERE session=$id)=(SELECT count(*) FROM message WHERE session=$id)" : "");
             state.Parameters.AddWithValue("$id", id);
             using var reader = state.ExecuteReader();
             if (reader.Read())
@@ -125,7 +127,8 @@ internal sealed class ConversationIndex(string directory)
         if (stream.Length != length) throw new IOException("历史记录正在更新，请重试");
         using var update = db.CreateCommand();
         update.Transaction = tx;
-        update.CommandText = "INSERT OR REPLACE INTO source VALUES($id,$size,$stamp,$seq)";
+        update.CommandText = "INSERT OR REPLACE INTO source VALUES($id,$size,$stamp,$seq); " +
+            "INSERT OR REPLACE INTO coverage SELECT $id,count(*) FROM message WHERE session=$id";
         update.Parameters.AddWithValue("$id", id);
         update.Parameters.AddWithValue("$size", length);
         update.Parameters.AddWithValue("$stamp", modified);
@@ -137,7 +140,7 @@ internal sealed class ConversationIndex(string directory)
     // 新版事件的显示文本在写入时已经还原。旧格式与 IM 仍需走兼容投影。
     internal List<(int Seq, string Role, string? Artifacts)>? Catalog(string session) => WithDb(db =>
     {
-        Sync(db, session, default);
+        Sync(db, session, default, verify: true);
         using var cmd = db.CreateCommand();
         cmd.CommandText = """
             SELECT seq,role,artifacts,local FROM message

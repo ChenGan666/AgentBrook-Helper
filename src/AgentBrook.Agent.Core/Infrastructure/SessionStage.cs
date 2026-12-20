@@ -61,7 +61,7 @@ public sealed class SessionStageStore
             var loaded = JsonSerializer.Deserialize<List<SessionStage>>(File.ReadAllText(_file));
             if (loaded is not null)
             {
-                Stages.AddRange(loaded);
+                Stages.AddRange(loaded.Where(s => s?.Title != null && s.Summary != null && s.StartHint != null));
             }
         }
         catch { }

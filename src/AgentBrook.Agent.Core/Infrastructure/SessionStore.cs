@@ -23,6 +23,14 @@ public sealed class SessionStore
     private readonly string _legacySessionFile;
     private readonly string _legacySummaryFile;
     private List<SessionMeta> _index;
+    private bool _indexUnavailable;
+
+    private static bool MetadataUnavailable(Exception ex)
+    {
+        if (ex is not (IOException or UnauthorizedAccessException)) return false;
+        Console.Error.WriteLine($"[history] metadata: {ex.Message}");
+        return true;
+    }
 
     public SessionStore(string sessionsDir, string legacySessionFile, string legacySummaryFile)
     {
@@ -31,8 +39,14 @@ public sealed class SessionStore
         _indexFile = Path.Combine(_dir, "index.json");
         _legacySessionFile = legacySessionFile;
         _legacySummaryFile = legacySummaryFile;
-        _index = LoadIndex();
-        MigrateLegacy();
+        try { _index = LoadIndex(); }
+        catch (Exception ex) when (MetadataUnavailable(ex))
+        {
+            // 不用部分读取的结果覆盖旧索引。新会话仍写独立元数据，下次启动从目录补回。
+            _indexUnavailable = true;
+            _index = [];
+        }
+        if (!_indexUnavailable) MigrateLegacy();
         PruneOrphans();
     }
 
@@ -40,7 +54,12 @@ public sealed class SessionStore
     private void PruneOrphans()
     {
         var before = _index.Count;
-        _index.RemoveAll(m => !Directory.Exists(SessionDir(m.Id)));
+        _index.RemoveAll(m =>
+        {
+            try { return !Directory.Exists(SessionDir(m.Id)); }
+            catch (ArgumentException) { return true; }
+            catch (Exception ex) when (MetadataUnavailable(ex)) { _indexUnavailable = true; return true; }
+        });
         if (_index.Count != before)
         {
             SaveIndex();
@@ -58,7 +77,8 @@ public sealed class SessionStore
         get
         {
             var path = Path.Combine(_dir, "active.txt");
-            if (File.Exists(path) && Get(File.ReadAllText(path).Trim()) is { } active) return active;
+            try { if (File.Exists(path) && Get(File.ReadAllText(path).Trim()) is { } active) return active; }
+            catch (Exception ex) when (MetadataUnavailable(ex)) { }
             return Listed.FirstOrDefault(x => !x.Archived);
         }
     }
@@ -66,7 +86,8 @@ public sealed class SessionStore
     public int ReadPosition(string id)
     {
         var file = Path.Combine(SessionDir(id), "reading.txt");
-        return File.Exists(file) && int.TryParse(File.ReadAllText(file), out var n) ? n : -1;
+        try { return File.Exists(file) && int.TryParse(File.ReadAllText(file), out var n) ? n : -1; }
+        catch (Exception ex) when (MetadataUnavailable(ex)) { return -1; }
     }
 
     public void SavePosition(string id, int position)
@@ -82,7 +103,8 @@ public sealed class SessionStore
         lock (_gate)
         {
             if (Get(id) is null) throw new InvalidOperationException("会话不存在");
-            DurableFile.Write(Path.Combine(_dir, "active.txt"), id);
+            try { DurableFile.Write(Path.Combine(_dir, "active.txt"), id); }
+            catch (Exception ex) when (MetadataUnavailable(ex)) { }
         }
     }
 
@@ -213,8 +235,10 @@ public sealed class SessionStore
             }
             catch (JsonException)
             {
-                File.Copy(_indexFile, _indexFile + ".corrupt-" + Guid.NewGuid().ToString("N"));
+                try { File.Copy(_indexFile, _indexFile + ".corrupt-" + Guid.NewGuid().ToString("N")); }
+                catch (Exception ex) when (MetadataUnavailable(ex)) { _indexUnavailable = true; }
             }
+            catch (Exception ex) when (MetadataUnavailable(ex)) { _indexUnavailable = true; }
         }
         // 仅恢复真实会话目录，绝不复活回收站或跟随链接。
         var existing = restored.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
@@ -227,12 +251,17 @@ public sealed class SessionStore
             {
                 try { m = JsonSerializer.Deserialize<SessionMeta>(File.ReadAllText(path)); }
                 catch (JsonException) { }
+                catch (Exception ex) when (MetadataUnavailable(ex)) { }
             }
             if (m?.Id == d.Name && m.Title != null) restored.Add(m);
             else if (new[] { "session.json", "CURRENT", "transcript.jsonl" }.Any(f => File.Exists(Path.Combine(d.FullName, f))))
                 restored.Add(new SessionMeta(d.Name, d.Name, d.CreationTime, d.LastWriteTime));
         }
-        if (restored.Count > existing.Count) DurableFile.Write(_indexFile, JsonSerializer.Serialize(restored));
+        if (!_indexUnavailable && restored.Count > existing.Count)
+        {
+            try { DurableFile.Write(_indexFile, JsonSerializer.Serialize(restored)); }
+            catch (Exception ex) when (MetadataUnavailable(ex)) { _indexUnavailable = true; }
+        }
         return restored;
     }
 
@@ -240,7 +269,7 @@ public sealed class SessionStore
     {
         if (changed != null)
             DurableFile.Write(Path.Combine(SessionDir(changed.Id), "meta.local.json"), JsonSerializer.Serialize(changed));
-        DurableFile.Write(_indexFile, JsonSerializer.Serialize(_index), backup: true);
+        if (!_indexUnavailable) DurableFile.Write(_indexFile, JsonSerializer.Serialize(_index), backup: true);
     }
 
     /// <summary>旧版单会话文件 → 第一个会话条目（只迁移一次；索引已存在则跳过）。</summary>

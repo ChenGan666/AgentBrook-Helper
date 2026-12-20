@@ -652,8 +652,12 @@ public partial class MainWindow : Window
             return;
         }
         _startupReplayed = true;
-        RebuildStageRail();
-        RestorePage();
+        if (_controller.Agent?.StartupRecoverySessionId is { } previous)
+            ShowHistoryRecovery(previous);
+        else
+            RestoreHistorySafely();
+        Dispatcher.UIThread.Post(() => AgentBrook.Helper.Core.Crash.CrashRuntime.HistoryStartup?.Complete(),
+            DispatcherPriority.ApplicationIdle);
     }
 
     /// <summary>切换/新建会话后清空聊天区并回放历史（历史在会话存档中，不丢）。</summary>
@@ -674,8 +678,7 @@ public partial class MainWindow : Window
         _startupLogContent = null;
         UpdateSessionTitle();
 
-        RebuildStageRail();
-        RestorePage();
+        RestoreHistorySafely();
     }
 
     /// <summary>刷新顶栏会话标题。</summary>
@@ -2663,6 +2666,19 @@ public partial class MainWindow : Window
 
     private Control BuildTranscriptItem(string role, string text, AgentBrook.Agent.Infrastructure.TaskArtifacts? artifacts = null)
     {
+        try { return RenderTranscriptItem(role, text, artifacts); }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[history] message render failed: {ex}");
+            return new TextBlock
+            {
+                Tag = "history", Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8)
+            };
+        }
+    }
+
+    private Control RenderTranscriptItem(string role, string text, AgentBrook.Agent.Infrastructure.TaskArtifacts? artifacts)
+    {
         if (role == "user")
         {
             var stack = new StackPanel { Spacing = 6 };
@@ -2671,6 +2687,7 @@ public partial class MainWindow : Window
             {
                 foreach (var f in userFiles.Files)
                 {
+                    if (f == null || string.IsNullOrWhiteSpace(f.FilePath)) continue;
                     if (IsImageFileType(f.FileType) && File.Exists(f.FilePath))
                     {
                         try

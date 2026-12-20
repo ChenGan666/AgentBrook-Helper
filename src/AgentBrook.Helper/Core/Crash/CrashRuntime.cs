@@ -143,6 +143,8 @@ internal static class CrashRuntime
         }
     }
 
+    internal static HistoryStartupGuard? HistoryStartup { get; set; }
+
     /// <summary>正常退出：清除会话哨兵（有崩溃记录时不删，留待下次启动检测）。</summary>
     public static void MarkCleanExit()
     {
@@ -152,6 +154,7 @@ internal static class CrashRuntime
             {
                 return;
             }
+            HistoryStartup?.Complete();
             CrashStorage.ClearSession(_root);
         }
         catch

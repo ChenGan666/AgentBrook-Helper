@@ -382,7 +382,13 @@ public sealed partial class AssistantController : IBrookInteraction
             var a2aTools = new A2AAgentTools(() => App.A2A?.Controller);
             AttachBrowserHost();
 
-            Agent = await BrookAgent.CreateAsync(config, appRoot, interaction: this,
+            var tools = a2aTools.BuildTools().Concat(BrowserTools()).ToArray();
+            var startup = new HistoryStartupGuard(resolvedWs);
+            Crash.CrashRuntime.HistoryStartup = startup;
+            var safeMode = startup.Begin();
+            if (safeMode) Console.Error.WriteLine("[history] safe mode: skipping previous session");
+            // 保持主线程可绘制，快照读取、旧记录迁移和 SQLite 索引均在后台执行。
+            Agent = await Task.Run(() => BrookAgent.CreateAsync(config, appRoot, interaction: this,
                 log: line =>
                 {
                     Console.Error.WriteLine($"[init-log] {DateTime.Now:HH:mm:ss.fff} {line}");
@@ -393,9 +399,10 @@ public sealed partial class AssistantController : IBrookInteraction
                         EventRaised?.Invoke(new BrookEvent.ToolStarted("log:" + line, null));
                     }
                 },
-                additionalTools: a2aTools.BuildTools().Concat(BrowserTools()),
+                additionalTools: tools,
                 persistence: Im.ImComposition.Instance?.VersionedStoreInternal,
-                additionalInstructions: A2AAgentTools.Instructions + BrowserInstructions);
+                additionalInstructions: A2AAgentTools.Instructions + BrowserInstructions,
+                skipStartupHistory: safeMode));
 
             Agent.SessionTitleChanged += _ => SessionsChanged?.Invoke();   // 自动命名等标题变化 → UI 刷新
             Agent.WorkerActivity += OnWorkerActivity;   // 子代理过程事件 → 主事件通道（执行面板/轨道按署名渲染）

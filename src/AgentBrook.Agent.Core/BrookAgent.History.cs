@@ -37,7 +37,7 @@ public sealed partial class BrookAgent
             if (entries == null || entries.Count == 0) return false;
             foreach (var (seq, role, json) in entries)
             {
-                var files = json == null ? null : JsonSerializer.Deserialize<TaskArtifacts>(json, TranscriptJsonOptions);
+                var files = ReadArtifacts(json);
                 _transcript.Add(new TranscriptEntry(role, null, files, seq));
             }
             _lineNumber = entries[^1].Seq;
@@ -51,21 +51,57 @@ public sealed partial class BrookAgent
         }
     }
 
-    private Dictionary<int, string> ReadDisplayPage(int first, int last)
+    // 仅清洗显示副本。旧版本可能写入空附件、缺失字段或非预期类型。
+    private static TaskArtifacts? ReadArtifacts(string? json)
     {
-        try { return History.Display(_sessionId, first, last); }
-        catch (Exception e) { Console.Error.WriteLine($"[history] {e.Message}"); }
-        var result = new Dictionary<int, string>();
-        var seq = first;
-        foreach (var line in File.ReadLines(TranscriptFilePath).Skip(first - 1).Take(last - first + 1))
+        if (json == null) return null;
+        try
         {
-            try
+            var item = JsonSerializer.Deserialize<TaskArtifacts>(json, TranscriptJsonOptions);
+            if (item?.Files == null) return null;
+            var files = item.Files.Where(f => f != null && !string.IsNullOrWhiteSpace(f.FilePath))
+                .Select(f => f with { FileName = f.FileName ?? f.FilePath, FileType = f.FileType ?? "", Kind = f.Kind ?? "file" })
+                .ToList();
+            return files.Count == 0 ? null : new TaskArtifacts(item.TaskId ?? "", item.WorkingDirectory ?? "", files);
+        }
+        catch (JsonException) { return null; }
+    }
+
+    private Dictionary<int, string> ReadDisplayPage(List<TranscriptEntry> lazy)
+    {
+        var first = lazy[0].Sequence;
+        var last = lazy[^1].Sequence;
+        var result = new Dictionary<int, string>();
+        try
+        {
+            result = History.Display(_sessionId, first, last);
+            if (lazy.All(e => result.ContainsKey(e.Sequence))) return result;
+            History.Forget(_sessionId);
+            result = History.Display(_sessionId, first, last);
+            if (lazy.All(e => result.ContainsKey(e.Sequence))) return result;
+        }
+        catch (Exception e) { Console.Error.WriteLine($"[history] {e.Message}"); }
+        try
+        {
+            var seq = first - 1;
+            foreach (var line in File.ReadLines(TranscriptFilePath).Skip(first - 1).Take(last - first + 1))
             {
-                using var doc = JsonDocument.Parse(line);
-                result[seq] = doc.RootElement.GetProperty("text").GetString() ?? "";
+                seq++;
+                try
+                {
+                    using var doc = JsonDocument.Parse(line);
+                    var root = doc.RootElement;
+                    if (root.ValueKind != JsonValueKind.Object) continue;
+                    if ((!root.TryGetProperty("text", out var text) || text.ValueKind != JsonValueKind.String)
+                        && !root.TryGetProperty("original", out text)) continue;
+                    if (text.ValueKind == JsonValueKind.String) result[seq] = text.GetString()!;
+                }
+                catch (JsonException) { }
             }
-            catch (JsonException) { }
-            seq++;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"[history] {ex.Message}");
         }
         return result;
     }
@@ -168,21 +204,32 @@ public sealed partial class BrookAgent
 
     private void ApplySession(SessionMeta meta, AgentSession session, long revision, string summary, string text)
     {
-        if (!ExternalTurnActive) _sessions.Activate(meta.Id);
-        _session = session;
+        // 手动恢复时文件可能仍被占用。读取成功后才提交活动会话和阅读状态。
+        var old = (_session, _sessionId, _sessionFile, _transcript, _lineNumber);
+        try
+        {
+            _session = session;
+            _sessionId = meta.Id;
+            _sessionFile = _sessions.SessionFile(meta.Id);
+            _transcript = [];
+            ResetTranscriptForCurrentSession();
+            if (!ExternalTurnActive) _sessions.Activate(meta.Id);
+        }
+        catch
+        {
+            (_session, _sessionId, _sessionFile, _transcript, _lineNumber) = old;
+            throw;
+        }
         _revision = revision;
-        _sessionId = meta.Id;
-        _sessionFile = _sessions.SessionFile(meta.Id);
         _sessionSummaryFile = summary;
         _sessionIndexFile = summary + ".index";
         _stages = new SessionStageStore(Path.GetDirectoryName(_sessionFile)!);
         _stageAccum.Clear();
-        _titleAutoSet = meta.Title != "新对话";
+        _titleAutoSet = meta.Title != "新对话" && meta.Title != "上次会话";
         _historySummary = text;
         TurnAnswer = "";
         TurnArtifacts = null;
         LoadArchiveIndex();
-        ResetTranscriptForCurrentSession();
     }
 
     // JSONL 是原始记录。消息身份来自事件，而非文本、时间或上下文长度。

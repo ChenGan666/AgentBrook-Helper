@@ -68,7 +68,7 @@ public sealed partial class BrookAgent : IAsyncDisposable
     private bool _titleAutoSet;   // 本会话标题是否已从首条用户消息自动生成
 
     // ── 会话转写（显示用全量历史）：与 LLM 上下文解耦，压缩不裁剪、只增不删 ──
-    private readonly List<TranscriptEntry> _transcript = new();
+    private List<TranscriptEntry> _transcript = new();
     private Infrastructure.ArtifactCollector _artifacts = null!;
     /// <summary>本回合采集到的任务产物（TurnCompleted 前定稿；无产物为 null）。</summary>
     public Infrastructure.TaskArtifacts? TurnArtifacts { get; private set; }
@@ -223,7 +223,8 @@ public sealed partial class BrookAgent : IAsyncDisposable
         IEnumerable<Microsoft.Extensions.AI.AITool>? additionalTools = null,
         string? additionalInstructions = null,
         Infrastructure.ISessionCommitSink? persistence = null,
-        Func<string, IChatClient>? chatClientFactory = null)
+        Func<string, IChatClient>? chatClientFactory = null,
+        bool skipStartupHistory = false)
     {
         ArgumentNullException.ThrowIfNull(config);
         interaction ??= new NullInteraction();
@@ -492,7 +493,8 @@ public sealed partial class BrookAgent : IAsyncDisposable
         // 多会话存储：自动迁移旧版单会话文件；以最近使用的会话为当前
         var sessions = new Infrastructure.SessionStore(
             workspace.SessionsDir, workspace.SessionFile, workspace.SessionSummaryFile);
-        var current = sessions.Active ?? sessions.Create("新对话");
+        var previous = sessions.Active;
+        var current = skipStartupHistory || previous == null ? sessions.Create("新对话") : previous;
 
         Console.Error.WriteLine($"[init] {DateTime.Now:HH:mm:ss.fff} session loading...");
         AgentSession session;
@@ -504,7 +506,6 @@ public sealed partial class BrookAgent : IAsyncDisposable
             current = sessions.Create("新对话");
             (session, revision) = (await agent.CreateSessionAsync(), 0);
         }
-        sessions.Activate(current.Id);
         Console.Error.WriteLine($"[init] {DateTime.Now:HH:mm:ss.fff} session ok");
 
         log(CoreStrings.L(
@@ -529,18 +530,18 @@ public sealed partial class BrookAgent : IAsyncDisposable
         brook._skillStore = skillStore;
         brook._todoTools = todoTools;   // 回合收尾门卫：检查未完成项
         brook._teamTools = teamTools;   // 后台子代理忙闲查询/退出停worker
-        brook._sessionId = current.Id;
-        brook._revision = revision;
-        brook._persistence = persistence;   // S7：versioned 工作区分流钩子（null=legacy）
-        brook._sessionFile = sessions.SessionFile(current.Id);
-        brook._sessionSummaryFile = sessions.SummaryFile(current.Id);
-        brook._sessionIndexFile = brook._sessionSummaryFile + ".index";
-        brook._stages = new SessionStageStore(Path.GetDirectoryName(brook._sessionFile)!);
-        brook._titleAutoSet = current.Title != "新对话" && current.Title != "上次会话";
-        brook._historySummary = File.Exists(brook._sessionSummaryFile)
-            ? File.ReadAllText(brook._sessionSummaryFile) : "";
-        brook.LoadArchiveIndex();
-        brook.ResetTranscriptForCurrentSession();   // 启动即挂载当前会话的转写（存量会话首次运行回填落盘）
+        brook._persistence = persistence;
+        try
+        {
+            brook.SelectSession(current, session, revision);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && current.Id == previous?.Id)
+        {
+            log($"会话 {current.Id} 历史载入失败，原始文件已保留：{ex.Message}");
+            current = sessions.Create("新对话");
+            brook.SelectSession(current, await agent.CreateSessionAsync(), 0);
+        }
+        if (previous != null && previous.Id != current.Id) brook.StartupRecoverySessionId = previous.Id;
         brook.CurrentModel = string.IsNullOrEmpty(activeProvider.ActiveModel)
             ? activeProvider.Models.FirstOrDefault() ?? ""
             : activeProvider.ActiveModel;
@@ -934,8 +935,8 @@ public sealed partial class BrookAgent : IAsyncDisposable
             var start = Math.Max(0, end - Math.Max(0, take));
             var page = _transcript.GetRange(start, end - start);
             var lazy = page.Where(e => e.Text == null).ToList();
-            var texts = lazy.Count == 0 ? null : ReadDisplayPage(lazy[0].Sequence, lazy[^1].Sequence);
-            return page.Select(e => (e.Role, e.Text ?? texts![e.Sequence], e.Artifacts)).ToList();
+            var texts = lazy.Count == 0 ? null : ReadDisplayPage(lazy);
+            return page.Select(e => (e.Role, e.Text ?? texts!.GetValueOrDefault(e.Sequence) ?? Infrastructure.CoreStrings.L("原文暂时无法读取", "Message unavailable", "Pesan tidak tersedia"), e.Artifacts)).ToList();
         }
     }
 
@@ -1095,7 +1096,7 @@ public sealed partial class BrookAgent : IAsyncDisposable
                     Infrastructure.TaskArtifacts? artifacts = null;
                     if (doc.RootElement.TryGetProperty("artifacts", out var aj) && aj.ValueKind == JsonValueKind.Object)
                     {
-                        try { artifacts = aj.Deserialize<Infrastructure.TaskArtifacts>(TranscriptJsonOptions); }
+                        try { artifacts = ReadArtifacts(aj.GetRawText()); }
                         catch { artifacts = null; }   // 产物反序列化失败不丢正文
                     }
                     var keyed = doc.RootElement.TryGetProperty("turnId", out _);
@@ -1144,6 +1145,7 @@ public sealed partial class BrookAgent : IAsyncDisposable
 
     /// <summary>当前会话 ID 与标题。</summary>
     public string CurrentSessionId => _sessionId;
+    public string? StartupRecoverySessionId { get; private set; }
     public string CurrentSessionTitle => _sessions.Get(_sessionId)?.Title ?? "新对话";
     public IReadOnlyList<SessionMeta> Sessions => _sessions.Listed;
 

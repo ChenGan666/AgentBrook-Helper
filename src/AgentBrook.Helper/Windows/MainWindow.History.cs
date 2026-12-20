@@ -13,6 +13,53 @@ public partial class MainWindow
     private readonly Dictionary<string, CancellationTokenSource> _bookmarkWrites = [];
     private bool _scrolledAwayFromTop;
 
+    private void RestoreHistorySafely()
+    {
+        try { RebuildStageRail(); }
+        catch (Exception ex) { Console.Error.WriteLine($"[history] stages: {ex}"); }
+        try { RestorePage(); }
+        catch (Exception ex)
+        {
+            _loadingOlderHistory = false;
+            Console.Error.WriteLine($"[history] replay: {ex}");
+            ShowHistoryRecovery(_controller.Agent!.CurrentSessionId);
+        }
+    }
+
+    private void ShowHistoryRecovery(string sessionId)
+    {
+        var retry = new Button
+        {
+            Content = L("恢复上次会话", "Restore previous session", "Pulihkan sesi sebelumnya"),
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        var status = new TextBlock
+        {
+            Text = L("已跳过历史回放，原始记录已保留。", "History replay skipped. Original messages are preserved.",
+                "Riwayat dilewati. Pesan asli tetap tersimpan."),
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap
+        };
+        _chatPanel!.Children.Add(status);
+        _chatPanel.Children.Add(retry);
+
+        retry.Click += async (_, _) =>
+        {
+            if (_controller.Busy || _controller.Agent == null) return;
+            retry.IsEnabled = false;
+            try
+            {
+                if (await _controller.SwitchSessionAsync(sessionId))
+                    ClearChatForSessionSwitch(_controller.CurrentSessionTitle);
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[history] recovery: {ex}");
+                status.Text = L("恢复失败，请稍后重试。", "Restore failed. Try again later.", "Gagal memulihkan. Coba lagi nanti.");
+            }
+            finally { retry.IsEnabled = true; }
+        };
+    }
+
     private void RestorePage()
     {
         var total = _controller.TranscriptCount;
