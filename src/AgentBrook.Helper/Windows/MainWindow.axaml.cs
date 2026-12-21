@@ -663,6 +663,8 @@ public partial class MainWindow : Window
     /// <summary>切换/新建会话后清空聊天区并回放历史（历史在会话存档中，不丢）。</summary>
     private void ClearChatForSessionSwitch(string title)
     {
+        // 投递后可能有新审批，必须在清空控件前检查，避免留下只有阶段栏的空白页。
+        if (_controller.HasPendingApproval) return;
         _chatPanel!.Children.Clear();
         _stageAnchors.Clear();
         _lastRenderedAnswer = null;
@@ -891,8 +893,13 @@ public partial class MainWindow : Window
 
     private void OnControllerEvent(BrookEvent e)
     {
-        Dispatcher.UIThread.Post(() =>
+        // 新建通知排队期间可能已切回另一会话，或在新会话开始了第一轮对话。
+        var clearFor = e is BrookEvent.ToolStarted { Name: "__clear__" } ? _controller.Agent?.CurrentSessionId : null;
+        var turn = _controller.TurnSeq;
+        void Render()
         {
+            if (clearFor != null && (clearFor != _controller.Agent?.CurrentSessionId ||
+                turn != _controller.TurnSeq || _controller.HasPendingApproval)) return;
             try
             {
                 RenderControllerEvent(e);
@@ -901,7 +908,11 @@ public partial class MainWindow : Window
             {
                 AddErrorBubble(I18n.T("ui.ui.render.error.intercepted.value", ex.Message));
             }
-        });
+        }
+
+        // 点击新建时就在 UI 线程完成清屏，避免旧正文滞留到下一次调度。
+        if (clearFor != null && Dispatcher.UIThread.CheckAccess()) Render();
+        else Dispatcher.UIThread.Post(Render);
     }
 
     private void RenderControllerEvent(BrookEvent e)

@@ -26,7 +26,7 @@ public sealed partial class AssistantController : IBrookInteraction, ICommandObs
 {
     private MainWindow? _conversation;
     private IClassicDesktopStyleApplicationLifetime? _lifetime;
-    private TaskCompletionSource<ApprovalDecision>? _approvalTcs;
+    private readonly HashSet<Task> _localApprovals = [];
     private TaskCompletionSource<string>? _askTcs;
     private bool _turnHadError;   // 本回合是否以异常结束（用于提示音判定）
     private readonly VoiceAnnouncer _announcer = new();   // 任务完成语音播报（doc/Voice/07 §6）
@@ -249,7 +249,26 @@ public sealed partial class AssistantController : IBrookInteraction, ICommandObs
     public void RefreshSessionList() => SessionsChanged?.Invoke();
 
     /// <summary>有审批卡待决（UI 重放/清屏会抹掉待决卡片 → 用户无法批准 → 回合挂到超时；守卫用）。</summary>
-    public bool HasPendingApproval => _approvalTcs is not null;
+    public bool HasPendingApproval
+    {
+        get
+        {
+            // 卡片和气泡都能完成审批。直接检查任务状态，避免在异步清理之前误拦历史回放。
+            lock (_localApprovals) return _localApprovals.Any(task => !task.IsCompleted);
+        }
+    }
+
+    internal TaskCompletionSource<ApprovalDecision> BeginLocalApproval(CancellationToken cancellationToken)
+    {
+        var tcs = new TaskCompletionSource<ApprovalDecision>(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_localApprovals) _localApprovals.Add(tcs.Task);
+        LinkCancel(tcs, cancellationToken);
+        _ = tcs.Task.ContinueWith(completed =>
+        {
+            lock (_localApprovals) _localApprovals.Remove(completed);
+        }, TaskScheduler.Default);
+        return tcs;
+    }
 
     public string CurrentSessionTitle => Ready ? Agent!.CurrentSessionTitle : "新对话";
     public IReadOnlyList<(string Role, string Text, AgentBrook.Agent.Infrastructure.TaskArtifacts? Artifacts)> GetTranscript() =>
@@ -269,7 +288,7 @@ public sealed partial class AssistantController : IBrookInteraction, ICommandObs
     /// <summary>切换会话；忙碌/未就绪时返回 false。</summary>
     public async Task<bool> SwitchSessionAsync(string id)
     {
-        if (Busy || !Ready) return false;
+        if (Busy || !Ready || HasPendingApproval) return false;
         var ok = await Agent!.SwitchSessionAsync(id);
         if (ok) RaiseState(BrookRunState.Idle, null);
         SessionsChanged?.Invoke();
@@ -723,7 +742,7 @@ public sealed partial class AssistantController : IBrookInteraction, ICommandObs
 
     public async Task NewSessionAsync()
     {
-        if (Busy || !Ready)
+        if (Busy || !Ready || HasPendingApproval)
         {
             return;
         }
@@ -1031,15 +1050,14 @@ public sealed partial class AssistantController : IBrookInteraction, ICommandObs
             Console.Error.WriteLine($"[approval] 外部回合（IM 自动放行）：{toolName} → 批准");
             return Task.FromResult(ApprovalDecision.Approve());
         }
-        var tcs = new TaskCompletionSource<ApprovalDecision>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _approvalTcs = tcs;
-        LinkCancel(tcs, cancellationToken, () => { if (_approvalTcs == tcs) _approvalTcs = null; });
+        var tcs = BeginLocalApproval(cancellationToken);
         RaiseState(BrookRunState.AwaitingApproval, toolName);
         // 双通道审批（IM 同权回合的关键可用性保障——任一通道可用即可批准）：
         // ①对话流卡片（装配失败降级日志，不静默吞卡）②气泡 toast 无条件弹出（自带批准/拒绝按钮）。
         // IsVisible 属 UI 线程属性——读取必须在 UI 投递内（IM 回合后台线程调用会 VerifyAccess 崩）。
         Dispatcher.UIThread.Post(() =>
         {
+            if (tcs.Task.IsCompleted) return;
             var convActive = _conversation is { IsVisible: true, IsActive: true };
             try
             {
