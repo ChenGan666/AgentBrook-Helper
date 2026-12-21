@@ -205,7 +205,7 @@ public sealed class SubAgentTools
         {
             // shell 的工作目录与文件沙箱同为工作区根；所有命令记入本次委派的审计日志
             var shell = new ShellTools(workspace, _config.Agent.ShellTimeoutSeconds, _config.Agent.MaxToolOutputChars,
-                cmd => audit($"[delegate] 命令：{cmd}"));
+                cmd => audit($"[delegate] 命令：{cmd}")) { Observer = _interaction as ICommandObserver };
             tools.Add(AIFunctionFactory.Create(shell.run_command));
             extra += "\n- 你拥有 shell 工具（run_command，工作目录 = 工作区根）：可执行构建、查询、脚本等命令。所有命令会记入审计日志，破坏性操作务必谨慎。";
         }

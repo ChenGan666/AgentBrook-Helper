@@ -1,4 +1,5 @@
 using System.Reflection;
+using AgentBrook.Agent.Tools;
 using System.Runtime.InteropServices;
 
 namespace AgentBrook.Helper.Core.Crash;
@@ -17,6 +18,7 @@ internal static class CrashRuntime
     private static string _root = "";
     private static string _sessionStartedAt = "";
     private static bool _initialized;
+    private static CrashSessionInfo? _current;
 
     internal static CrashSessionInfo? Previous { get; private set; }
     internal static string PreviousLog { get; private set; } = "";
@@ -59,14 +61,16 @@ internal static class CrashRuntime
                 var now = DateTime.Now;
                 _sessionStartedAt = now.ToString("O");
                 var version = CurrentVersion();
-                CrashStorage.WriteSession(_root, new CrashSessionInfo
+                _current = new CrashSessionInfo
                 {
+                    Runtime = RuntimeInformation.FrameworkDescription,
                     Pid = Environment.ProcessId,
                     StartedAt = _sessionStartedAt,
                     AppVersion = version,
                     Os = RuntimeInformation.OSDescription,
                     Arch = RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant(),
-                });
+                };
+                CrashStorage.WriteSession(_root, _current);
 
                 AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
                 AppDomain.CurrentDomain.ProcessExit += (_, _) => MarkCleanExit();
@@ -111,6 +115,7 @@ internal static class CrashRuntime
                 Pid = Environment.ProcessId,
                 SessionStartedAt = _sessionStartedAt,
                 LogTail = CrashLog.CurrentTail(),
+                CommandContext = _current?.DescribeCommands() ?? "",
             };
             if (exception is not null)
             {
@@ -136,6 +141,17 @@ internal static class CrashRuntime
         }
     }
 
+    internal static void RecordCommand(CommandActivity activity)
+    {
+        lock (Gate)
+        {
+            if (_current == null || Volatile.Read(ref _captured) != 0) return;
+            // 替换快照，致命异常处理器读取时不等待锁，也不会遍历正在修改的列表。
+            _current.Commands = _current.Commands.TakeLast(11).Append(activity).ToList();
+            CrashStorage.WriteSession(_root, _current);
+        }
+    }
+
     internal static HistoryStartupGuard? HistoryStartup { get; set; }
 
     /// <summary>正常退出：清除会话哨兵（有崩溃记录时不删，留待下次启动检测）。</summary>
@@ -148,7 +164,11 @@ internal static class CrashRuntime
                 return;
             }
             HistoryStartup?.Complete();
-            CrashStorage.ClearSession(_root);
+            lock (Gate)
+            {
+                _current = null;
+                CrashStorage.ClearSession(_root);
+            }
         }
         catch
         {
@@ -162,6 +182,7 @@ internal static class CrashRuntime
         lock (Gate)
         {
             _captured = 0;
+            _current = null;
             _root = "";
             _sessionStartedAt = "";
             _initialized = false;

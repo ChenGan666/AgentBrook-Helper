@@ -43,7 +43,8 @@ internal static class CrashUploader
                 symbol = f.Symbol,
                 offset = f.Offset,
             }).ToArray(),
-            log_tail = report.LogTail,
+            log_tail = string.IsNullOrEmpty(report.CommandContext) ? report.LogTail
+                : CrashSanitizer.Sanitize(report.CommandContext, 3000) + "\n" + report.LogTail,
             source_file = report.SourceFile,
         };
     }

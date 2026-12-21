@@ -27,6 +27,11 @@ internal static class CrashAnalyzer
 
     public static CrashDiagnosis Analyze(CrashReport report)
     {
+        if (report.ExceptionType == "UnconfirmedExit")
+            return Build(CrashCategories.Unknown, "ui.crash.cause.unknown", report.ExceptionMessage);
+        if (report.Termination?.StartsWith("TCC", StringComparison.OrdinalIgnoreCase) == true)
+            return Build(CrashCategories.Permission, "ui.crash.cause.permission", report.ExceptionMessage);
+
         // 强证据（异常/原生栈帧）优先；弱证据（日志尾部）兜底
         var strong = string.Join("\n", new[]
         {

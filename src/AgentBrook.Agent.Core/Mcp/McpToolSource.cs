@@ -27,16 +27,14 @@ public static class McpToolSource
     {
         var connections = new List<McpConnection>();
 
-        // 声明在 foreach 作用域：catch 的失败日志需要引用（try 内声明的变量 catch 不可见）
-        foreach (var server in options.Servers.Where(s => s.Enabled))
+        foreach (var server in (options.Servers ?? []).Where(s => s?.Enabled == true))
         {
-            // 命令解析与传输参数声明在 try 之外：catch 的失败日志需要引用（含空格路径会转短路径）
-            var resolvedCommand = Infrastructure.CommandPathResolver.Resolve(server.Command);
-            var transportCommand = resolvedCommand ?? server.Command;
-            var transportArgs = (IReadOnlyList<string>) [.. server.Args.Select(workspace.Expand)];
-
+            McpClient? client = null;
             try
             {
+                var resolvedCommand = CommandPathResolver.Resolve(server.Command);
+                var transportCommand = resolvedCommand ?? server.Command;
+                IReadOnlyList<string> transportArgs = [.. (server.Args ?? []).Select(workspace.Expand)];
                 if (resolvedCommand is null)
                 {
                     log(Infrastructure.CoreStrings.L(
@@ -121,8 +119,9 @@ public static class McpToolSource
                     EnvironmentVariables = BuildChildEnvironment(server, workspace),
                 });
 
-                var client = await McpClient.CreateAsync(transport);
-                var tools = (await client.ListToolsAsync()).ToList();
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+                client = await McpClient.CreateAsync(transport, cancellationToken: timeout.Token);
+                var tools = (await client.ListToolsAsync(cancellationToken: timeout.Token)).ToList();
 
                 connections.Add(new McpConnection
                 {
@@ -131,6 +130,7 @@ public static class McpToolSource
                     Tools = tools.Select(t => (AIFunction)new PrefixedAIFunction(t, Prefix(server.Name))).ToList(),
                 });
 
+                client = null; // 所有权已移交给 connections
                 log(Infrastructure.CoreStrings.L(
                     $"✔ MCP {server.Name} 已连接，{tools.Count} 个工具：{string.Join("、", tools.Select(t => t.Name))}",
                     $"✔ MCP {server.Name} connected, {tools.Count} tools: {string.Join(", ", tools.Select(t => t.Name))}",
@@ -138,12 +138,18 @@ public static class McpToolSource
             }
             catch (Exception ex)
             {
-                // 失败必须带上解析后的完整启动命令：用户反馈的截图直接包含定位信息
-                var cmdLine = transportCommand + " " + string.Join(" ", transportArgs);
-                log(Infrastructure.CoreStrings.L(
-                    $"✖ MCP 服务器 {server.Name} 连接失败（已跳过）：{ex.Message}\n启动命令：{cmdLine}\n工作目录：{workspace.Root}",
-                    $"✖ MCP server {server.Name} connection failed (skipped): {ex.Message}\nCommand: {cmdLine}\nWorking dir: {workspace.Root}",
-                    $"✖ Koneksi server MCP {server.Name} gagal (dilewati): {ex.Message}\nPerintah: {cmdLine}\nDirektori kerja: {workspace.Root}"));
+                if (client != null)
+                {
+                    try { await client.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3)); }
+                    catch (Exception cleanup) { Console.Error.WriteLine($"[mcp] cleanup: {cleanup.GetType().Name}"); }
+                }
+                var issue = ex is OperationCanceledException ? Tools.CommandIssue.Timeout
+                    : Tools.CommandDiagnostics.FromException(ex.GetBaseException(), false);
+                var hint = Tools.CommandDiagnostics.Advice(issue);
+                log(CoreStrings.L(
+                    $"✖ MCP 服务器 {server.Name} 连接失败（已跳过）：{ex.GetType().Name}。{hint}",
+                    $"✖ MCP server {server.Name} failed (skipped): {ex.GetType().Name}. {hint}",
+                    $"✖ Koneksi MCP {server.Name} gagal (dilewati): {ex.GetType().Name}. {hint}"));
             }
         }
 

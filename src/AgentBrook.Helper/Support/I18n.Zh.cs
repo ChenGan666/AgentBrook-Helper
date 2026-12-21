@@ -761,6 +761,7 @@ internal static partial class I18n
         ["ui.voice.not.recognized"] = "未识别到语音内容",
         ["ui.voice.failed.value"] = "语音识别失败：{0}",
         ["ui.voice.record.start.failed"] = "麦克风启动失败：请检查麦克风设备，并确认系统已允许麦克风权限",
+        ["ui.voice.mic.permission.windows"] = "请在 Windows 设置 → 隐私和安全性 → 麦克风中，允许桌面应用访问麦克风。",
         ["ui.voice.mic.permission"] = "需要麦克风权限：请在系统设置→隐私与安全性→麦克风中允许本应用（开发运行时授权挂在宿主终端应用上）",
         ["ui.voice.silence"] = "没有采集到声音：请检查麦克风设备与系统麦克风权限",
         ["ui.voice.filled"] = "已填入输入框",

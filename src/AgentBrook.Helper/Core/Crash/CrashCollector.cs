@@ -72,6 +72,8 @@ internal static class CrashCollector
             {
                 report.SessionStartedAt = prev!.StartedAt;
                 report.LogTail = tail;
+                report.CommandContext = prev.DescribeCommands();
+                if (!string.IsNullOrWhiteSpace(prev.Runtime)) report.Runtime = prev.Runtime;
                 if (string.IsNullOrEmpty(report.AppVersion)) report.AppVersion = prev.AppVersion;
             }
             CrashDetector.FinalizeReport(report);
@@ -89,9 +91,10 @@ internal static class CrashCollector
                 Id = StableId($"abnormal:{prev.Pid}:{prev.StartedAt}"),
                 CrashType = CrashReport.TypeAbnormal, Pid = prev.Pid, AppVersion = prev.AppVersion,
                 Os = prev.Os, Arch = prev.Arch, SessionStartedAt = prev.StartedAt,
+                Runtime = prev.Runtime, CommandContext = prev.DescribeCommands(),
                 OccurredAt = new DateTimeOffset(startup).ToString("O"), SourceFile = "session.json",
                 ExceptionType = "UnconfirmedExit",
-                ExceptionMessage = "上次会话未正常结束，原因未确认。记录时间为下次启动时间。"
+                ExceptionMessage = $"上次会话未正常结束，原因未确认。上次启动 {started:yyyy-MM-dd HH:mm:ss zzz}，记录时间为下次启动时间。"
             };
             CrashDetector.FinalizeReport(report);
             CrashStorage.SaveReport(root, report);

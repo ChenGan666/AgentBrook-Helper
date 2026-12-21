@@ -37,11 +37,15 @@ public partial class AboutWindow : Window
 
     private void OnLearnMoreClick(object? sender, RoutedEventArgs e)
     {
-        Process.Start(new ProcessStartInfo
+        try
         {
-            FileName = "https://agentbrook.com",
-            UseShellExecute = true,
-        });
+            Process.Start(new ProcessStartInfo("https://agentbrook.com") { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            if (this.FindControl<TextBlock>("DescriptionText") is { } text)
+                text.Text = I18n.T("ui.value.4", ex.Message);
+        }
     }
 
     private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();

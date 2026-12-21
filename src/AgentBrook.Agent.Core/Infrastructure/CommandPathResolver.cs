@@ -23,14 +23,19 @@ public static class CommandPathResolver
             dirs.Add("/opt/homebrew/sbin");
             dirs.Add("/usr/local/sbin");
             var nvm = Path.Combine(home, ".nvm", "versions", "node");
-            if (Directory.Exists(nvm))
+            try
             {
-                var latest = Directory.GetDirectories(nvm)
-                    .OrderBy(d => d, StringComparer.OrdinalIgnoreCase).LastOrDefault();
+                var latest = Directory.Exists(nvm)
+                    ? Directory.GetDirectories(nvm).Max(StringComparer.OrdinalIgnoreCase)
+                    : null;
                 if (latest is not null)
                 {
                     dirs.Add(Path.Combine(latest, "bin"));   // nvm 最新版本
                 }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // 可选的 nvm 目录缺失或不可读时，继续使用系统 PATH。
             }
             dirs.Add(Path.Combine(home, ".local", "bin"));
         }

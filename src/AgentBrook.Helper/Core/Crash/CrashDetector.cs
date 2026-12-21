@@ -70,6 +70,8 @@ internal static class CrashDetector
                 continue;
             }
             var matches = prev != null && (report.Pid == 0 || report.Pid == prev.Pid);
+            if (matches && string.IsNullOrWhiteSpace(report.CommandContext))
+                report.CommandContext = prev!.DescribeCommands();
             if (matches && string.IsNullOrWhiteSpace(report.SessionStartedAt))
                 report.SessionStartedAt = prev!.StartedAt;
             if (matches && string.IsNullOrWhiteSpace(report.LogTail))
@@ -107,6 +109,7 @@ internal static class CrashDetector
             Runtime = RuntimeInformation.FrameworkDescription,
             SessionStartedAt = prev.StartedAt,
             LogTail = logTail,
+            CommandContext = prev.DescribeCommands(),
         };
         return report;
     }
@@ -230,9 +233,15 @@ internal static class MacCrashReportParser
             }
             if (root.TryGetProperty("termination", out var term) && term.ValueKind == JsonValueKind.Object)
             {
-                report.Termination = GetString(term, "indicator")
-                    ?? GetString(term, "namespace")
-                    ?? "";
+                var domain = GetString(term, "namespace");
+                report.Termination = GetString(term, "indicator") ?? domain ?? "";
+                if (string.Equals(domain, "TCC", StringComparison.OrdinalIgnoreCase))
+                {
+                    // 系统拒绝隐私访问可能直接终止进程。只保留用途键名，不复制完整系统描述。
+                    var key = Regex.Match(term.GetRawText(), @"NS[A-Za-z]{1,64}UsageDescription").Value;
+                    report.Termination = $"TCC {key}".Trim();
+                    report.ExceptionMessage = $"macOS 隐私保护终止进程。{report.Termination}";
+                }
             }
 
             var images = ReadImages(root);

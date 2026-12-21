@@ -14,6 +14,9 @@ namespace AgentBrook.Agent.Tools;
 /// </summary>
 public sealed class ShellTools(Workspace workspace, int defaultTimeoutSeconds, int maxOutputChars, Action<string>? audit = null)
 {
+    public ICommandObserver? Observer { get; init; }
+    private static long _nextId;
+
     // 极高危模式直接拒绝执行（无法穷举，仅作最后防线；主要安全边界仍是运行环境本身）。
     private static readonly string[] DenyPatterns =
     [
@@ -39,7 +42,7 @@ public sealed class ShellTools(Workspace workspace, int defaultTimeoutSeconds, i
         [Description("只保留每个输出流的最后 N 行（0 = 不裁，上限 5000）。看构建或测试结果时很省上下文")] int tail_lines = 0,
         [Description("正则表达式（忽略大小写）：只保留命中的行。非法正则不会执行命令")] string? grep = null)
     {
-        var trimmed = command.Trim();
+        var trimmed = command?.Trim() ?? "";
         if (trimmed.Length == 0)
         {
             return "（空命令）";
@@ -57,75 +60,127 @@ public sealed class ShellTools(Workspace workspace, int defaultTimeoutSeconds, i
         }
         var tail = OutputFilters.NormalizeTailLines(tail_lines);
 
-        var timeout = timeout_seconds > 0 ? TimeSpan.FromSeconds(timeout_seconds) : TimeSpan.FromSeconds(defaultTimeoutSeconds);
-        using var cts = new CancellationTokenSource(timeout);
+        var seconds = timeout_seconds > 0 ? timeout_seconds : defaultTimeoutSeconds;
+        if (seconds <= 0 || seconds > (uint.MaxValue - 1) / 1000)
+            return "超时参数无效，命令未执行。";
+        var id = Interlocked.Increment(ref _nextId);
+        var program = CommandDiagnostics.ProgramOf(trimmed);
+        int? pid = null;
+        int? exit = null;
+        void Notify(CommandPhase phase, CommandIssue issue = CommandIssue.None, int? native = null)
+        {
+            try { Observer?.OnCommandActivity(new(id, DateTimeOffset.Now, program, phase, issue, pid, exit, native)); }
+            catch (Exception ex) { Console.Error.WriteLine($"[command] observer: {ex.GetType().Name}"); }
+        }
+        void Audit(string message)
+        {
+            try { audit?.Invoke(message); }
+            catch (Exception ex) { Console.Error.WriteLine($"[command] audit: {ex.GetType().Name}"); }
+        }
 
-        var psi = CreateStartInfo(trimmed);
-
-        Process process;
+        Notify(CommandPhase.Preparing);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
+        using var process = new Process();
         try
         {
-            process = Process.Start(psi)!;
+            try
+            {
+                if (!File.GetAttributes(workspace.Root).HasFlag(FileAttributes.Directory))
+                    throw new DirectoryNotFoundException();
+            }
+            catch (FileNotFoundException) { throw new DirectoryNotFoundException(); }
+            process.StartInfo = CreateStartInfo(trimmed, workspace.Root);
+            if (!process.Start()) throw new InvalidOperationException("Shell 启动失败");
+            pid = process.Id;
+            Notify(CommandPhase.Running);
+            var stdout = OutputCapture.ReadAsync(process.StandardOutput, OutputCapture.DefaultHeadChars, OutputCapture.DefaultTailChars, cts.Token);
+            var stderr = OutputCapture.ReadAsync(process.StandardError, OutputCapture.DefaultHeadChars, OutputCapture.DefaultTailChars, cts.Token);
+            await process.WaitForExitAsync(cts.Token).ConfigureAwait(false);
+            exit = process.ExitCode;
+            var stdoutCap = await stdout.ConfigureAwait(false);
+            var stderrCap = await stderr.ConfigureAwait(false);
+            cts.Token.ThrowIfCancellationRequested();
+            cts.CancelAfter(Timeout.Infinite);
+            stdoutCap.ThrowIfFaulted();
+            stderrCap.ThrowIfFaulted();
+            var stdoutText = stdoutCap.ToText();
+            var stderrText = stderrCap.ToText();
+            // 在 grep/tail 过滤前识别诊断，保留工具真实退出码。
+            var issue = CommandDiagnostics.FromExit(exit.Value, stdoutText, stderrText);
+            var result = FormatResult(exit.Value, stdoutText, stderrText, stdoutCap, stderrCap, issue);
+            Audit($"exit={exit} :: {trimmed}");
+            Notify(CommandPhase.Finished, issue);
+            return result;
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            var stopped = await StopAsync(process);
+            var issue = stopped ? CommandIssue.Timeout : CommandIssue.StopFailed;
+            Notify(CommandPhase.Finished, issue);
+            Audit($"超时{(stopped ? "终止" : "未确认停止")}（>{seconds:N0}s）:: {trimmed}");
+            return $"命令超时（>{seconds:N0}s），{(stopped ? "已终止" : "未确认停止")}。{CommandDiagnostics.Advice(issue)}";
         }
         catch (Exception ex)
         {
-            // shell 不存在、工作区目录失效等启动期失败，作为工具结果返回而非抛异常，避免模型误判工具不可用。
-            return $"命令启动失败（shell: {psi.FileName}）：{ex.Message}";
+            cts.Cancel();
+            var issue = CommandDiagnostics.FromException(ex, pid.HasValue);
+            if (pid.HasValue && !await StopAsync(process)) issue = CommandIssue.StopFailed;
+            var native = (ex as Win32Exception)?.NativeErrorCode;
+            Notify(CommandPhase.Finished, issue, native);
+            Audit($"{issue} :: {trimmed}");
+            return $"{(pid.HasValue ? "命令执行异常" : "命令启动失败")}（{ex.GetType().Name} {native}）。{CommandDiagnostics.Advice(issue)}";
         }
 
-        // 两个流并发读取：只留开头 256 KB 与结尾 4 MB，中间丢弃并计数（内存不随输出量增长）
-        var stdoutTask = OutputCapture.ReadAsync(process.StandardOutput, OutputCapture.DefaultHeadChars, OutputCapture.DefaultTailChars, cts.Token);
-        var stderrTask = OutputCapture.ReadAsync(process.StandardError, OutputCapture.DefaultHeadChars, OutputCapture.DefaultTailChars, cts.Token);
+        string FormatResult(int exitCode, string stdoutText, string stderrText,
+            OutputCapture stdoutCap, OutputCapture stderrCap, CommandIssue issue)
+        {
+            OutputFilterResult filtered;
+            var filterError = "";
+            try
+            {
+                filtered = OutputFilters.Apply(stdoutText, stderrText, filter, tail);
+            }
+            catch (OutputFilterTimeoutException ex)
+            {
+                // 正则卡住：命令已经跑完，把未过滤的输出交出去，别让模型白跑一趟
+                filterError = $"（grep 过滤已中止：{ex.Message}。以下为未过滤的输出；请简化正则（避免嵌套量词），或改用 tail_lines。）\n";
+                filtered = new OutputFilterResult(stdoutText, stderrText, "", "");
+            }
 
+            var sb = new StringBuilder();
+            if (filterError.Length > 0)
+            {
+                sb.AppendLine(filterError);
+            }
+            sb.AppendLine($"exit_code: {exitCode}");
+            var advice = CommandDiagnostics.Advice(issue);
+            if (advice.Length > 0) sb.AppendLine($"[{issue}] {advice}");
+            AppendStream(sb, "stdout", filtered.Stdout, filtered.StdoutNote, stdoutCap, grepUsed: filter is not null);
+            if (!string.IsNullOrWhiteSpace(filtered.Stderr) || filtered.StderrNote.Length > 0)
+            {
+                AppendStream(sb, "stderr", filtered.Stderr, filtered.StderrNote, stderrCap, grepUsed: filter is not null);
+            }
+            if (issue == CommandIssue.Failed)
+                sb.AppendLine("（命令执行失败。请根据输出定位原因，确认安全后再重试。）");
+            else if (issue != CommandIssue.None)
+                sb.AppendLine("请告知用户以上原因，未经确认不要重复执行、安装依赖或提升权限。");
+            return sb.ToString().TrimEnd();
+        }
+    }
+
+    private static async Task<bool> StopAsync(Process process)
+    {
         try
         {
-            await process.WaitForExitAsync(cts.Token);
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            return true;
         }
-        catch (OperationCanceledException)
+        catch (Exception ex)
         {
-            try { process.Kill(entireProcessTree: true); } catch { /* 进程可能已退出 */ }
-            audit?.Invoke($"超时终止（>{timeout.TotalSeconds:N0}s）:: {trimmed}");
-            return $"命令超时（>{timeout.TotalSeconds:N0}s），已终止：{trimmed}";
+            Console.Error.WriteLine($"[command] cleanup: {ex.GetType().Name}");
+            return false;
         }
-
-        var stdoutCap = await stdoutTask;
-        var stderrCap = await stderrTask;
-        stdoutCap.ThrowIfFaulted();
-        stderrCap.ThrowIfFaulted();
-        audit?.Invoke($"exit={process.ExitCode} :: {trimmed}");
-
-        var stdoutText = stdoutCap.ToText();
-        var stderrText = stderrCap.ToText();
-        OutputFilterResult filtered;
-        var filterError = "";
-        try
-        {
-            filtered = OutputFilters.Apply(stdoutText, stderrText, filter, tail);
-        }
-        catch (OutputFilterTimeoutException ex)
-        {
-            // 正则卡住：命令已经跑完，把未过滤的输出交出去，别让模型白跑一趟
-            filterError = $"（grep 过滤已中止：{ex.Message}。以下为未过滤的输出；请简化正则（避免嵌套量词），或改用 tail_lines。）\n";
-            filtered = new OutputFilterResult(stdoutText, stderrText, "", "");
-        }
-
-        var sb = new StringBuilder();
-        if (filterError.Length > 0)
-        {
-            sb.AppendLine(filterError);
-        }
-        sb.AppendLine($"exit_code: {process.ExitCode}");
-        AppendStream(sb, "stdout", filtered.Stdout, filtered.StdoutNote, stdoutCap, grepUsed: filter is not null);
-        if (!string.IsNullOrWhiteSpace(filtered.Stderr) || filtered.StderrNote.Length > 0)
-        {
-            AppendStream(sb, "stderr", filtered.Stderr, filtered.StderrNote, stderrCap, grepUsed: filter is not null);
-        }
-        if (process.ExitCode != 0)
-        {
-            // 失败时的行为引导：小参数模型容易连续失败两次就「宣布换方案」收尾，把这句随结果注入对抗该倾向
-            sb.AppendLine("（命令执行失败。请根据上方输出定位原因并修正重试；该路径确实不可行时换其他方法继续完成任务，不要只宣布计划就结束。）");
-        }
-        return sb.ToString().TrimEnd();
     }
 
     /// <summary>
@@ -158,12 +213,16 @@ public sealed class ShellTools(Workspace workspace, int defaultTimeoutSeconds, i
             errorBoost: true, hint: RetrievalHint));
     }
 
+    // 设置页与真实命令共用 shell、工作目录、PATH、编码和窗口参数。
+    public static ProcessStartInfo CreateProbe(string workspaceRoot) =>
+        CreateStartInfo("echo AgentBrook-Probe", workspaceRoot);
+
     /// <summary>按平台选择 shell 并组装启动参数：Windows 用 ComSpec（cmd.exe），类 Unix 依次回退 zsh → bash → sh。</summary>
-    private ProcessStartInfo CreateStartInfo(string command)
+    private static ProcessStartInfo CreateStartInfo(string command, string directory)
     {
         var psi = new ProcessStartInfo
         {
-            WorkingDirectory = workspace.Root,
+            WorkingDirectory = directory,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,

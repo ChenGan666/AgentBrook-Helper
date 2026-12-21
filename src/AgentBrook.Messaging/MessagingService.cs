@@ -140,8 +140,22 @@ public sealed class MessagingService : IAsyncDisposable
     /// </summary>
     public async Task DeleteSessionAsync(string sessionId, Func<Task>? waitForInFlightAsync = null)
     {
-        await _delete.DeleteSessionAsync(sessionId, waitForInFlightAsync).ConfigureAwait(false);
-        _store.DeleteRoute(sessionId);
+        // 与投递、提交共用同一个连接，删除事务必须串行。等待在飞回合时释放门，允许其完成。
+        async Task WaitOutsideGate()
+        {
+            _db.Gate.Release();
+            try { await waitForInFlightAsync!().ConfigureAwait(false); }
+            finally { await _db.Gate.WaitAsync().ConfigureAwait(false); }
+        }
+
+        await _db.Gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await _delete.DeleteSessionAsync(sessionId, waitForInFlightAsync == null ? null : WaitOutsideGate)
+                .ConfigureAwait(false);
+            _store.DeleteRoute(sessionId);
+        }
+        finally { _db.Gate.Release(); }
     }
 
     /// <summary>

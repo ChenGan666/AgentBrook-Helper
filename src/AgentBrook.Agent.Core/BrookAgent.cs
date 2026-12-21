@@ -326,7 +326,8 @@ public sealed partial class BrookAgent : IAsyncDisposable
             restoreText: t => brookRef!.PluginManager?.RestoreDisplayText(t) ?? t,
             inputTypesOf: model => (brookRef!._providers.Active ?? brookRef!._activeProvider).ModelInputTypes.GetValueOrDefault(model),
             log: log);
-        var shellTools = new ShellTools(workspace, config.Agent.ShellTimeoutSeconds, config.Agent.MaxToolOutputChars);
+        var shellTools = new ShellTools(workspace, config.Agent.ShellTimeoutSeconds, config.Agent.MaxToolOutputChars)
+            { Observer = interaction as ICommandObserver };
         var historyTools = new HistoryTools(() => brookRef!);
         var memoryTools = new MemoryTools(workspace, memory);
         var skillStore = new SkillStore(workspace.SkillsDir, workspace.Root);

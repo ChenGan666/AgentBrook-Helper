@@ -761,6 +761,7 @@ internal static partial class I18n
         ["ui.voice.not.recognized"] = "Tidak ada ucapan yang dikenali",
         ["ui.voice.failed.value"] = "Pengenalan ucapan gagal: {0}",
         ["ui.voice.record.start.failed"] = "Mikrofon gagal dimulai: periksa perangkat dan izinkan akses mikrofon di pengaturan sistem",
+        ["ui.voice.mic.permission.windows"] = "Izinkan aplikasi desktop mengakses mikrofon di Pengaturan Windows → Privasi & keamanan → Mikrofon.",
         ["ui.voice.mic.permission"] = "Izin mikrofon diperlukan: izinkan aplikasi ini (saat dev, terminal host-nya) di Pengaturan Sistem → Privasi & Keamanan → Mikrofon",
         ["ui.voice.silence"] = "Tidak ada audio yang tertangkap: periksa perangkat mikrofon dan izin mikrofon sistem",
         ["ui.voice.filled"] = "Dimasukkan ke kotak input",

@@ -1,3 +1,5 @@
+using AgentBrook.Agent.Tools;
+
 namespace AgentBrook.Helper.Core.Crash;
 
 /// <summary>崩溃归类（本地分析与后台展示共用；后台按 code 映射中文标题）。</summary>
@@ -48,6 +50,7 @@ internal sealed class CrashReport
     public string Termination { get; set; } = "";
     public List<CrashFrame> TopFrames { get; set; } = new();
     public string LogTail { get; set; } = "";
+    public string CommandContext { get; set; } = "";
     /// <summary>崩溃证据来源（系统崩溃报告路径 / pending 文件名等，已脱敏）。</summary>
     public string SourceFile { get; set; } = "";
     public string SessionStartedAt { get; set; } = "";
@@ -73,6 +76,21 @@ internal sealed class CrashReport
 /// <summary>运行会话哨兵（crash/session.json）：启动写入，正常退出删除；下次启动发现残留说明上次非正常退出。</summary>
 internal sealed class CrashSessionInfo
 {
+    public string Runtime { get; set; } = "";
+    public List<CommandActivity> Commands { get; set; } = [];
+
+    // 只格式化白名单枚举及数值。这个上下文不参与崩溃原因推断。
+    public string DescribeCommands()
+    {
+        if (Commands is not { Count: > 0 }) return "";
+        var lines = Commands.Where(x => x != null).TakeLast(12).Select(x =>
+            $"{x.At:O} #{x.Id} {x.Program} {x.Phase} {x.Issue}" +
+            (x.Pid is int pid ? $" pid={pid}" : "") +
+            (x.ExitCode is int code ? $" exit={code}" : "") +
+            (x.NativeError is int native ? $" native={native}" : ""));
+        return $"[run_command] Helper pid={Pid}，最近命令状态（仅供关联排查）\n" + string.Join("\n", lines);
+    }
+
     public int Pid { get; set; }
     public string StartedAt { get; set; } = "";
     public string AppVersion { get; set; } = "";

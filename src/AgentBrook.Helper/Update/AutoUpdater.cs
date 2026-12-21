@@ -4,7 +4,6 @@ using AgentBrook.Helper.Core;
 using AgentBrook.Helper.Views;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.IO.Compression;
 using System.Net.Http.Json;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -369,111 +368,122 @@ internal static class AutoUpdater
         fi
         """;
 
-    /// <summary>
-    /// macOS：下载 zip 整包（完整 .app bundle）→ 旁路脚本去隔离、重签、原子换入并重启。
-    /// </summary>
+    // 保持 TCC 所见的应用身份。旧临时签名可以迁移到正式版，正式版必须满足旧版的指定要求。
+    internal const string MacVerifyBundle = """
+        set -eu
+        old="$1"
+        new="$2"
+        plist="$new/Contents/Info.plist"
+        [[ -x "$new/Contents/MacOS/AgentBrook.Helper" ]] || exit 10
+        [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" == com.agentbrook.helper ]] || exit 10
+        [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")" == AgentBrook.Helper ]] || exit 10
+        details=$(/usr/bin/codesign -dv "$old" 2>&1) || exit 11
+        if /usr/bin/grep -qx "Signature=adhoc" <<< "$details"; then
+            /usr/bin/codesign --verify --deep --strict "$new" || exit 12
+        else
+            requirement=$(/usr/bin/codesign -dr - "$old" 2>&1 | /usr/bin/sed -n 's/^designated => //p')
+            [[ -n "$requirement" ]] || exit 11
+            /usr/bin/codesign --verify --deep --strict -R="$requirement" "$new" || exit 12
+        fi
+        """;
+
+    internal static string MacInstallScript(int pid) => $$"""
+        set -eu
+        bundle="$1"
+        staged="$2"
+        backup="$3"
+        {{MacWaitForExit(pid)}}
+        {{MacVerifyBundle}}
+        /bin/mv "$bundle" "$backup"
+        if ! /bin/mv "$staged" "$bundle"; then
+            /bin/mv "$backup" "$bundle"
+            /usr/bin/open "$bundle"
+            exit 1
+        fi
+        if ! /usr/bin/open "$bundle"; then
+            /bin/mv "$bundle" "$staged"
+            /bin/mv "$backup" "$bundle"
+            /usr/bin/open "$bundle"
+            exit 1
+        fi
+        /bin/rm -rf "$backup"
+        /bin/rmdir "$(/usr/bin/dirname "$staged")" || true
+        """;
+
     private static async Task<string?> ReplaceWithScriptAsync(UpdateInfo info, IProgress<double>? progress, CancellationToken ct)
     {
         var error = ValidateDownloadUrl(info.DownloadUrl);
-        if (error is not null)
-        {
-            return error;
-        }
+        if (error is not null) return error;
+        if (!OperatingSystem.IsMacOS()) return "此平台暂不支持自动更新。";
+        var bundle = Directory.GetParent(CurrentExecutablePath())?.Parent?.Parent;
+        if (bundle?.Parent == null || !bundle.Name.EndsWith(".app", StringComparison.OrdinalIgnoreCase))
+            return "请先安装完整的 AgentBrook.Helper.app，再使用自动更新。";
 
-        var tempRoot = Path.Combine(Path.GetTempPath(), "AgentBrookUpdate", info.Version.ToString());
-        Directory.CreateDirectory(tempRoot);
-        var zipPath = Path.Combine(tempRoot, info.FileName);
-
-        error = await DownloadPackageAsync(info, zipPath, progress, ct).ConfigureAwait(false);
-        if (error is not null)
+        var temp = Directory.CreateTempSubdirectory("AgentBrookUpdate-");
+        var stage = Path.Combine(bundle.Parent.FullName, $".AgentBrook-update-{Guid.NewGuid():N}");
+        var handedOff = false;
+        try
         {
-            return error;
-        }
-
-        // 完整性校验
-        if (!string.IsNullOrWhiteSpace(info.Hash))
-        {
-            error = await VerifyHashAsync(zipPath, info.Hash, ct).ConfigureAwait(false);
-            if (error is not null)
+            var zipPath = Path.Combine(temp.FullName, "update.zip");
+            error = await DownloadPackageAsync(info, zipPath, progress, ct).ConfigureAwait(false);
+            if (error is not null) return error;
+            if (!string.IsNullOrWhiteSpace(info.Hash))
             {
-                return error;
+                error = await VerifyHashAsync(zipPath, info.Hash, ct).ConfigureAwait(false);
+                if (error is not null) return error;
+            }
+
+            // 在安装目录内暂存，退出前发现目录无权写入、散文件包或签名不匹配。
+            Directory.CreateDirectory(stage, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            if (!await ExtractMacPackageAsync(zipPath, stage, ct).ConfigureAwait(false))
+                return "更新包解压失败，已保留当前版本。";
+            var app = Path.Combine(stage, "AgentBrook.Helper.app");
+            if (!Directory.Exists(app) || Directory.EnumerateFileSystemEntries(stage).Skip(1).Any())
+                return "更新包必须仅包含完整的 AgentBrook.Helper.app，已保留当前版本。";
+
+            ProcessStartInfo Script(string script) => new("/bin/bash")
+            {
+                UseShellExecute = false,
+                WorkingDirectory = bundle.Parent.FullName,
+                ArgumentList = { "-c", script, "AgentBrookUpdate", bundle.FullName, app, Path.Combine(stage, "previous.app") }
+            };
+            using var check = Process.Start(Script(MacVerifyBundle));
+            if (check == null) return "无法启动更新包签名校验。";
+            await check.WaitForExitAsync(ct).ConfigureAwait(false);
+            if (check.ExitCode != 0)
+                return "更新包损坏或签名身份不匹配，已保留当前版本。请使用同一开发者签名的官方安装包。";
+            ct.ThrowIfCancellationRequested();
+            using var installer = Process.Start(Script(MacInstallScript(Environment.ProcessId)));
+            handedOff = installer != null;
+            return handedOff ? null : "无法启动更新程序。";
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return "没有权限暂存更新包，请检查安装目录的写入权限和系统设置中的 App 管理权限。";
+        }
+        finally
+        {
+            try { temp.Delete(true); } catch { }
+            if (!handedOff)
+            {
+                try { Directory.Delete(stage, true); } catch { }
             }
         }
+    }
 
-        var extractDir = Path.Combine(tempRoot, "extracted");
-        Directory.CreateDirectory(extractDir);
-        ZipFile.ExtractToDirectory(zipPath, extractDir, true);
-
-        var currentExe = CurrentExecutablePath();
-        var appDir = Path.GetDirectoryName(currentExe)!;
-        var appName = Path.GetFileName(currentExe);
-        string scriptContent;
-
-        // macOS：更新包是完整 .app bundle（含 Info.plist/_CodeSignature）。
-        // 只覆盖 Contents/MacOS 会毁掉 bundle 签名结构；且替换出的文件若带隔离属性
-        // （或包体签名校验不过），Gatekeeper 会判"已损坏或不完整"拒绝启动。
-        // 因此整包替换：旁路暂存 → 去隔离 → 重签 ad-hoc → 原子换入 → open 经
-        // LaunchServices 重启，失败可回滚旧版。
-        scriptContent = $$"""
-            #!/bin/bash
-            {{MacWaitForExit(Environment.ProcessId)}}
-            APP_DIR="{{appDir}}"
-            BUNDLE="$(dirname "$(dirname "$APP_DIR")")"
-            NEW_APP="$(find "{{extractDir}}" -maxdepth 1 -name "*.app" | head -n 1)"
-            RELAUNCH="$APP_DIR/{{appName}}"
-
-            echo "Updating..."
-            if [ -n "$NEW_APP" ] && [ -d "$NEW_APP" ] && [ -d "$BUNDLE" ] && [[ "$BUNDLE" == *.app ]]; then
-                PARENT="$(dirname "$BUNDLE")"
-                STAGE="$PARENT/.AgentBrook.update.stage"
-                BACKUP="$PARENT/.AgentBrook.update.backup"
-                rm -rf "$STAGE" "$BACKUP"
-                if ! cp -R "$NEW_APP" "$STAGE"; then
-                    echo "暂存新版本失败，更新中止"
-                    exit 1
-                fi
-                xattr -cr "$STAGE" 2>/dev/null
-                chmod -R u+x "$STAGE/Contents/MacOS" 2>/dev/null
-                codesign --force --deep --sign - "$STAGE" >/dev/null 2>&1
-                if mv "$BUNDLE" "$BACKUP" && mv "$STAGE" "$BUNDLE"; then
-                    rm -rf "$BACKUP"
-                    RELAUNCH="$BUNDLE"
-                else
-                    rm -rf "$STAGE"
-                    mv "$BACKUP" "$BUNDLE" 2>/dev/null
-                    echo "换入新版本失败，已保留原版本"
-                    exit 1
-                fi
-            else
-                # 旧格式散文件包：退回覆盖 Contents/MacOS，同样去隔离 + 重签
-                rm -rf "$APP_DIR"/*
-                cp -R "{{extractDir}}"/* "$APP_DIR"/
-                chmod -R +x "$APP_DIR" 2>/dev/null
-                if [ -d "$BUNDLE" ] && [[ "$BUNDLE" == *.app ]]; then
-                    xattr -cr "$BUNDLE" 2>/dev/null
-                    codesign --force --deep --sign - "$BUNDLE" >/dev/null 2>&1
-                fi
-            fi
-
-            echo "Starting {{appName}}..."
-            if [[ "$RELAUNCH" == *.app ]]; then
-                open "$RELAUNCH" 2>/dev/null || nohup "$APP_DIR/{{appName}}" >/dev/null 2>&1 &
-            else
-                nohup "$RELAUNCH" >/dev/null 2>&1 &
-            fi
-            exit
-            """;
-        var scriptPath = Path.Combine(tempRoot, "update.sh");
-        await File.WriteAllTextAsync(scriptPath, scriptContent).ConfigureAwait(false);
-
-        Process.Start(new ProcessStartInfo("bash", $"\"{scriptPath}\"")
+    // 包内 .NET 程序集在 macOS 27 上带 codesign 分离签名（扩展属性），ditto 打包时存成 __MACOSX/._*；
+    // 用 ditto 解包才能还原扩展属性。ZipFile 解包会丢掉它们，后续签名校验必然失败。
+    internal static async Task<bool> ExtractMacPackageAsync(string zipPath, string destination, CancellationToken ct)
+    {
+        var start = new ProcessStartInfo("/usr/bin/ditto")
         {
-            UseShellExecute = true,
-            CreateNoWindow = false,
-            WorkingDirectory = tempRoot,
-        });
-
-        return null;
+            UseShellExecute = false,
+            ArgumentList = { "-x", "-k", zipPath, destination }
+        };
+        using var extract = Process.Start(start);
+        if (extract == null) return false;
+        await extract.WaitForExitAsync(ct).ConfigureAwait(false);
+        return extract.ExitCode == 0;
     }
 
     /// <summary>下载更新包到 targetPath（带进度）：大小已知走分块下载，否则整包读取。返回 null 表示成功。</summary>

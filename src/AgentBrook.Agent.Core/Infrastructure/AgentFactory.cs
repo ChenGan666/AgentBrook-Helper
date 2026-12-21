@@ -190,7 +190,7 @@ public static class AgentFactory
                         File.AppendAllText(auditFile, $"{DateTime.Now:HH:mm:ss} [{workerName}] {cmd}\n");
                     }
                     catch { }
-                });
+                }) { Observer = interaction as Tools.ICommandObserver };
             toolList.Add(AIFunctionFactory.Create(shell.run_command));
             extra += "\n- 你拥有 shell 工具（run_command，工作目录 = 项目根）：可执行构建、查询、脚本等命令。所有命令会记入审计日志，破坏性操作务必谨慎。";
         }

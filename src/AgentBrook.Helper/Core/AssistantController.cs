@@ -4,6 +4,7 @@ using AgentBrook.Helper.Views;
 using AgentBrook.Helper;
 using AgentBrook.Agent;
 using AgentBrook.Agent.Configuration;
+using AgentBrook.Agent.Tools;
 using AgentBrook.Agent.Infrastructure;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -21,7 +22,7 @@ namespace AgentBrook.Helper.Core;
 /// <summary>更新偏好（update-prefs.json）。</summary>
 internal sealed record UpdatePrefs(bool DailyCheck = true, bool AutoDownload = true);
 
-public sealed partial class AssistantController : IBrookInteraction
+public sealed partial class AssistantController : IBrookInteraction, ICommandObserver
 {
     private MainWindow? _conversation;
     private IClassicDesktopStyleApplicationLifetime? _lifetime;
@@ -477,6 +478,33 @@ public sealed partial class AssistantController : IBrookInteraction
 
         Dispatcher.UIThread.Post(() =>
             Bubble?.ShowToast(text, ThemeToken.AccentFill, TimeSpan.FromSeconds(15), openConversationOnClick: true));
+    }
+
+    private readonly Dictionary<CommandIssue, long> _commandWarnings = [];
+
+    void ICommandObserver.OnCommandActivity(CommandActivity activity)
+    {
+        Crash.CrashRuntime.RecordCommand(activity);
+        if (activity.Phase != CommandPhase.Finished || activity.Advice.Length == 0 ||
+            Agent?.CurrentExternalInteraction != null) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            // 多个工作线程可能在短时间内报告同一个缺失依赖。
+            var now = Environment.TickCount64;
+            if (_commandWarnings.TryGetValue(activity.Issue, out var last) && now - last < 15000) return;
+            _commandWarnings[activity.Issue] = now;
+            var message = $"✖ {activity.Program} · {activity.Advice}";
+            try
+            {
+                EventRaised?.Invoke(new BrookEvent.ToolStarted("log:" + message, null));
+                Bubble?.ShowToast(message, ThemeToken.Amber, TimeSpan.FromSeconds(12), openConversationOnClick: true);
+            }
+            catch (Exception ex)
+            {
+                // UI 可能已随任务结束关闭，提示失败不能打断调度线程。
+                Console.Error.WriteLine($"[command] notification: {ex.GetType().Name}");
+            }
+        });
     }
 
     public void Shutdown()

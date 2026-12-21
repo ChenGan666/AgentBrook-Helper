@@ -761,6 +761,7 @@ internal static partial class I18n
         ["ui.voice.not.recognized"] = "No speech recognized",
         ["ui.voice.failed.value"] = "Speech recognition failed: {0}",
         ["ui.voice.record.start.failed"] = "Microphone failed to start: check the mic device and allow microphone access in system settings",
+        ["ui.voice.mic.permission.windows"] = "Allow desktop apps to access the microphone in Windows Settings → Privacy & security → Microphone.",
         ["ui.voice.mic.permission"] = "Microphone permission required: allow this app (in dev, its hosting terminal) in System Settings → Privacy & Security → Microphone",
         ["ui.voice.silence"] = "No audio captured: check the microphone device and system microphone permission",
         ["ui.voice.filled"] = "Inserted into input box",

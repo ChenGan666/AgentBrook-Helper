@@ -12,6 +12,28 @@ set -e
 cd "$(dirname "$0")"
 MODE=${MODE:-all}
 
+# 相同 Bundle ID + 同一开发者团队签发的 Developer ID Application 使 TCC 可沿用授权。
+# 正式分发设 REQUIRE_MAC_SIGNING=1，避免 CI 钥匙串不可用时静默退回临时签名。
+identity=${MAC_SIGN_IDENTITY:-}
+if [[ -z "$identity" ]]; then
+  identity=$(security find-identity -v -p codesigning | awk '/"Developer ID Application:/ {print $2}')
+  if [[ "$identity" == *$'\n'* ]]; then
+    echo "发现多个 Developer ID Application，请用 MAC_SIGN_IDENTITY 指定证书名称或指纹。" >&2
+    exit 1
+  fi
+fi
+identity=${identity:--}
+sign_args=(--force --sign "$identity")
+if [[ "$identity" == "-" ]]; then
+  if [[ "${REQUIRE_MAC_SIGNING:-0}" == 1 ]]; then
+    echo "正式发布需要 Developer ID Application 证书及私钥，请检查钥匙串和 MAC_SIGN_IDENTITY。" >&2
+    exit 1
+  fi
+  echo "警告：仅供本地开发的临时签名，升级后可能需重新授权，正式版不能自动更新到此包。" >&2
+else
+  sign_args+=(--timestamp)
+fi
+
 # 版本号管理：以 version.txt 为准（手工维护，脚本只读不改）；可用 VERSION 环境变量临时覆盖
 VERSION_FILE="$(pwd)/version.txt"
 if [ -f "$VERSION_FILE" ]; then
@@ -52,9 +74,22 @@ write_plist() {
   <key>CFBundleExecutable</key><string>AgentBrook.Helper</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleVersion</key><string>$version</string>
   <key>CFBundleShortVersionString</key><string>$version</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>执行你请求的自动化任务时，需要向目标应用发送 Apple 事件。</string>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>处理你指定的桌面文件或工作区。</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>处理你指定的文稿文件或工作区。</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>读取或保存你指定的下载文件。</string>
+  <key>NSNetworkVolumesUsageDescription</key>
+  <string>处理你指定的网络卷文件或工作区。</string>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>处理你指定的移动磁盘文件或工作区。</string>
   <key>NSSpeechRecognitionUsageDescription</key>
   <string>用于在本机识别你的语音指令</string>
   <key>NSMicrophoneUsageDescription</key>
@@ -80,7 +115,6 @@ build_one() {
     cp "$f" "$app/Contents/MacOS/$rel"
   done
   write_plist "$app" "$VERSION"
-  codesign --force --deep --sign - "$app"
 }
 
 # 组装 universal app：arm64 为基础，Mach-O 与 x64 侧 lipo 合并（同架构文件直接取用）
@@ -114,7 +148,6 @@ build_universal() {
     [ -e "$app/Contents/MacOS/$rel" ] || cp "$f" "$app/Contents/MacOS/$rel"
   done
   write_plist "$app" "$VERSION"
-  codesign --force --deep --sign - "$app"
 }
 
 package_app() {
@@ -124,7 +157,9 @@ package_app() {
   mkdir -p "$final_dir"
   local zip_path="$final_dir/AgentBrook.Helper-$VERSION.zip"
   rm -f "$zip_path"
-  (cd "$(dirname "$app")" && zip -ry "$zip_path" "$(basename "$app")" >/dev/null)
+  # 用 ditto 打包：非 Mach-O 文件的分离签名保存在扩展属性里，Info-ZIP 的 zip 会丢掉它们，
+  # 解包后的 .app 签名校验会失败；ditto 以 __MACOSX/._* 条目保留扩展属性，解包时还原。
+  ditto -c -k --sequesterRsrc --keepParent "$app" "$zip_path"
   # 更新说明随平台文件夹分发（服务器按目录读取 release-notes.txt 作为该版本更新说明）
   cp "$(pwd)/release-notes.txt" "$final_dir/release-notes.txt"
   echo "  -> $zip_path"
@@ -158,9 +193,10 @@ fi
 #      （实测漏签会让 codesign --deep 校验失败 → 带隔离属性时必弹"已损坏"）；
 #   3. 签名自检不过直接中止构建；
 #   4. 打包（zip）放在最终签名之后，保证 zip 内签名状态与最终产物一致。
-for app in "$PUBLISH_BASE"/osx-*/AgentBrook.Helper.app
+for arch in arm64 x64 universal
 do
-  [ -d "$app" ] || continue
+  [[ "$MODE" == all || "$MODE" == "$arch" ]] || continue
+  app="$PUBLISH_BASE/osx-$arch/AgentBrook.Helper.app"
   python3 - "$app/Contents/MacOS/appsettings.json" << 'PY'
 import json, sys
 p = sys.argv[1]
@@ -173,18 +209,33 @@ if isinstance(llm, dict) and llm.get("ApiKey"):
 PY
   echo "==> 最终签名：$app"
   xattr -cr "$app" 2>/dev/null
-  find "$app/Contents/MacOS" -type f -exec sh -c \
-    'file -b "$1" | grep -q Mach-O && codesign --force --sign - "$1" >/dev/null 2>&1' _ {} \;
-  codesign --force --deep --sign - "$app"
-  if ! codesign --verify --deep --strict "$app"; then
-    echo "✖ $app 签名校验失败，构建中止"
+  # macOS 27 起 Contents/MacOS 下的所有文件都按嵌套代码校验：非 Mach-O（.NET 程序集等）
+  # 由 codesign 写分离签名（com.apple.cs.* 扩展属性），不签的话整包签名校验会失败。
+  # 较旧的 macOS 不支持给这类文件签名，失败可忽略（由下面的整包签名校验兜底）。
+  # 主可执行文件必须留到最后：对 app 内的主可执行文件单独 codesign 会按整包签名处理，
+  # 此时还没签完的嵌套文件会让它报 "code object is not signed at all"。
+  main_exe="$app/Contents/MacOS/AgentBrook.Helper"
+  while IFS= read -r -d '' binary; do
+    if [[ "$binary" == "$main_exe" ]]; then
+      continue
+    fi
+    if file -b "$binary" | grep -q Mach-O; then
+      codesign "${sign_args[@]}" "$binary" || exit 1
+    else
+      codesign "${sign_args[@]}" "$binary" 2>/dev/null || true
+    fi
+  done < <(find "$app/Contents/MacOS" -type f -print0)
+  codesign "${sign_args[@]}" "$app"
+  verify_args=(--verify --deep --strict)
+  if [[ "$identity" != "-" ]]; then
+    verify_args+=('-R=anchor apple generic and identifier "com.agentbrook.helper" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists')
+  fi
+  if ! codesign "${verify_args[@]}" "$app"; then
+    echo "✖ $app 签名校验失败，请确认使用 Developer ID Application，构建中止"
     exit 1
   fi
-  case "$app" in
-    *arm64*) package_app "$app" osx-arm64 ;;
-    *x64*)   package_app "$app" osx-x64 ;;
-    *)       package_app "$app" osx-universal ;;
-  esac
+  codesign -dr - "$app"
+  package_app "$app" "osx-$arch"
 done
 
 # 泄密终检：必须在 .app 仍存在时执行（.app 在扫描通过后统一清理）
@@ -203,7 +254,4 @@ echo "  Intel Mac         → $PUBLISH_BASE/updated/osx-x64/AgentBrook.Helper-$V
 echo "  不确定芯片型号    → $PUBLISH_BASE/updated/osx-universal/AgentBrook.Helper-$VERSION.zip"
 echo "  各平台文件夹内即最终版本文件（文件名仅含版本号），整个平台文件夹可直接拷贝到更新服务器。"
 echo "  发布前请编辑 release-notes.txt——其内容将作为该版本的更新说明展示给用户。"
-echo "  目标机首次运行若显示禁止图标/无法验证开发者（拷贝带隔离属性，临时签名无法在线验证）："
-echo "    xattr -dr com.apple.quarantine AgentBrook.Helper.app"
-echo "    chmod -R u+x AgentBrook.Helper.app/Contents/MacOS"
-echo "  建议用「压缩成 zip → 拷贝 → 解压」的方式传输，避免丢权限。"
+echo "  正式包请使用同一团队的 Developer ID Application 签名，并按 Apple 要求完成公证后分发。"

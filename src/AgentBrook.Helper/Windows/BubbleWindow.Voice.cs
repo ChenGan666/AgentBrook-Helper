@@ -196,10 +196,10 @@ public partial class BubbleWindow
         }
         catch (MicRecorderException ex)
         {
-            // status= 为 AudioQueueStart 失败——dev 运行（dotnet run）时 TCC 授权挂在宿主终端上，多半是权限
             VoiceLog.Write($"start failed: {ex.Reason}");
-            var permissionLikely = ex.Reason.Contains("status=", StringComparison.Ordinal);
-            ShowVoiceHint(I18n.T(permissionLikely ? "ui.voice.mic.permission" : "ui.voice.record.start.failed"));
+            ShowVoiceHint(I18n.T(ex.PermissionDenied
+                ? OperatingSystem.IsWindows() ? "ui.voice.mic.permission.windows" : "ui.voice.mic.permission"
+                : "ui.voice.record.start.failed"));
             return;
         }
         catch (Exception ex)

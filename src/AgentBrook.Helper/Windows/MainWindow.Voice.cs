@@ -122,8 +122,9 @@ public partial class MainWindow
         catch (MicRecorderException ex)
         {
             VoiceLog.Write($"input start failed: {ex.Reason}");
-            var permissionLikely = ex.Reason.Contains("status=", StringComparison.Ordinal);
-            ShowVoiceHint(I18n.T(permissionLikely ? "ui.voice.mic.permission" : "ui.voice.record.start.failed"));
+            ShowVoiceHint(I18n.T(ex.PermissionDenied
+                ? OperatingSystem.IsWindows() ? "ui.voice.mic.permission.windows" : "ui.voice.mic.permission"
+                : "ui.voice.record.start.failed"));
             return;
         }
         catch (Exception ex)

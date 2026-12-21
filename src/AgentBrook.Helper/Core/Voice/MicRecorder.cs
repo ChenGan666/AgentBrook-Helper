@@ -6,6 +6,8 @@ namespace AgentBrook.Helper.Core.Voice;
 public sealed class MicRecorderException : Exception
 {
     public string Reason { get; }
+    public bool PermissionDenied => Reason == "permission-denied" ||
+        GetBaseException() is UnauthorizedAccessException or { HResult: unchecked((int)0x80070005) };
     public MicRecorderException(string reason, Exception? inner = null) : base(reason, inner) => Reason = reason;
 }
 
@@ -43,6 +45,9 @@ public sealed class MicRecorder
         Exception? lastError = null;
         if (OperatingSystem.IsMacOS())
         {
+            // 仅查询已有授权。已明确拒绝或受系统策略限制时不要继续轮询两个录音后端。
+            if (MacAvAudioEngineCapture.IsMicrophoneDenied())
+                throw new MicRecorderException("permission-denied");
             foreach (var factory in new Func<IMicCapture>[] { () => new MacAvAudioEngineCapture(), () => new MacAudioQueueCapture() })
             {
                 IMicCapture capture = factory();
@@ -56,6 +61,8 @@ public sealed class MicRecorder
                 catch (Exception ex)
                 {
                     capture.Dispose();
+                    if (MacAvAudioEngineCapture.IsMicrophoneDenied())
+                        throw new MicRecorderException("permission-denied", ex);
                     lastError = ex;
                 }
             }
@@ -537,17 +544,42 @@ internal sealed class MacAvAudioEngineCapture : IMicCapture
     private GCHandle _cbHandle;
     private readonly MemoryStream _pcm = new();
     private readonly object _gate = new();
-    private int _sampleRate = 48000;   // 输入节点原生率（启动时从 AVAudioFormat 读，读不到按 48000）
+    private bool _tapInstalled;
+    private int _sampleRate;
     private long _bytesReceived;
 
     public int SampleRate => _sampleRate;
 
     private static IntPtr Sel(string name) => sel_registerName(name);
 
+    private static readonly Lazy<IntPtr> Framework = new(() => NativeLibrary.Load(LibAvFoundation));
+
+    internal static bool IsMicrophoneDenied()
+    {
+        if (!OperatingSystem.IsMacOS()) return false;
+        try
+        {
+            var av = Framework.Value;
+            var device = objc_getClass("AVCaptureDevice");
+            if (device == IntPtr.Zero || !NativeLibrary.TryGetExport(av, "AVMediaTypeAudio", out var symbol))
+                return false;
+            var audio = Marshal.ReadIntPtr(symbol);
+            if (audio == IntPtr.Zero) return false;
+            // AVAuthorizationStatus 0=未询问（由系统按需弹窗），1=受限，2=拒绝，3=已允许。
+            return MsgSend(device, Sel("authorizationStatusForMediaType:"), audio).ToInt64() is 1 or 2;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+        {
+            return false; // 查询不可用时仍允许 AudioQueue 兜底。
+        }
+    }
+
+    internal static bool ValidInputFormat(double rate, uint channels) =>
+        rate is >= 8000 and <= 192000 && channels > 0;
+
     public void Start()
     {
-        // 先加载框架（否则 ObjC 类未注册）
-        NativeLibrary.Load(LibAvFoundation);
+        _ = Framework.Value;
 
         var engineCls = objc_getClass("AVAudioEngine");
         if (engineCls == IntPtr.Zero) throw new MicRecorderException("av:class-not-found");
@@ -557,14 +589,13 @@ internal sealed class MacAvAudioEngineCapture : IMicCapture
         if (_inputNode == IntPtr.Zero) throw new MicRecorderException("av:input-node-null");
 
         var fmt = MsgSend(_inputNode, Sel("outputFormatForBus:"), (ulong)0);
-        if (fmt != IntPtr.Zero)
-        {
-            var native = MsgSendDouble(fmt, Sel("sampleRate"));
-            if (native is > 8000 and < 192000)
-            {
-                _sampleRate = (int)native;
-            }
-        }
+        // 无设备时可能返回 0 Hz / 0 声道。把该格式传给 installTap 会触发原生断言，
+        // 无法依靠 C# catch 恢复。直接交给备用采集后端。
+        if (fmt == IntPtr.Zero) throw new MicRecorderException("av:no-input-format");
+        var rate = MsgSendDouble(fmt, Sel("sampleRate"));
+        if (!ValidInputFormat(rate, MsgSendU32(fmt, Sel("channelCount"))))
+            throw new MicRecorderException("av:invalid-input-format");
+        _sampleRate = (int)rate;
 
         // 全局 block（无捕获 → _NSConcreteGlobalBlock，进程生命周期存活）
         _cb = OnTap;
@@ -584,6 +615,7 @@ internal sealed class MacAvAudioEngineCapture : IMicCapture
         Marshal.WriteIntPtr(_block, IntPtr.Size * 3, _desc);
 
         MsgSend(_inputNode, Sel("installTapOnBus:bufferSize:format:block:"), (ulong)0, (ulong)4096, fmt, _block);
+        _tapInstalled = true;
         MsgSend(_engine, Sel("prepare"));
 
         _err = Marshal.AllocHGlobal(IntPtr.Size);
@@ -602,7 +634,9 @@ internal sealed class MacAvAudioEngineCapture : IMicCapture
             var frames = MsgSendU32(buffer, Sel("frameLength"));
             if (frames == 0) return;
             var fcd = MsgSend(buffer, Sel("floatChannelData"));
+            if (fcd == IntPtr.Zero) return;
             var ch0 = Marshal.ReadIntPtr(fcd);
+            if (ch0 == IntPtr.Zero) return;
             var floats = new float[frames];
             Marshal.Copy(ch0, floats, 0, (int)frames);
             var chunk = new byte[frames * 2];
@@ -651,10 +685,17 @@ internal sealed class MacAvAudioEngineCapture : IMicCapture
         get { lock (_gate) return _lastLevel; }
     }
 
-    public byte[] Stop()
+    private void DetachTap()
     {
+        if (!_tapInstalled) return;
         MsgSend(_inputNode, Sel("removeTapOnBus:"), (ulong)0);
         MsgSend(_engine, Sel("stop"));
+        _tapInstalled = false;
+    }
+
+    public byte[] Stop()
+    {
+        DetachTap();
         lock (_gate)
         {
             if (_bytesReceived == 0)
@@ -667,6 +708,13 @@ internal sealed class MacAvAudioEngineCapture : IMicCapture
 
     public void Dispose()
     {
+        // startAndReturnError: 也可能在已安装回调后失败。先解除原生引用，再释放 block 和委托。
+        DetachTap();
+        if (_engine != IntPtr.Zero)
+        {
+            MsgSend(_engine, Sel("release"));
+            _engine = _inputNode = IntPtr.Zero;
+        }
         if (_err != IntPtr.Zero) { Marshal.FreeHGlobal(_err); _err = IntPtr.Zero; }
         if (_desc != IntPtr.Zero) { Marshal.FreeHGlobal(_desc); _desc = IntPtr.Zero; }
         if (_block != IntPtr.Zero) { Marshal.FreeHGlobal(_block); _block = IntPtr.Zero; }

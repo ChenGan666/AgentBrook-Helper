@@ -156,41 +156,33 @@ public static class EnvironmentChecker
     {
         var result = Base("CommandExecution", I18n.T("ui.external.commands.executable"));
         string program = "";
-        var args = new List<string>();
         try
         {
-            if (OperatingSystem.IsWindows())
-            {
-                program = "cmd.exe";
-                args.AddRange(new[] { "/c", "echo AgentBrook-Probe" });
-            }
-            else
-            {
-                program = "/bin/sh";
-                args.AddRange(new[] { "-c", "echo AgentBrook-Probe" });
-            }
-
-            var psi = new ProcessStartInfo(program)
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            foreach (var a in args) psi.ArgumentList.Add(a);
-
+            var psi = AgentBrook.Agent.Tools.ShellTools.CreateProbe(UiPrefs.WorkspaceDir());
+            program = psi.FileName;
             using var proc = Process.Start(psi);
             if (proc is null)
             {
                 result.Status = CheckStatus.Error;
                 result.Message = I18n.T("ui.message.6");
                 result.Solution = I18n.T("ui.check.system.path.and.process.permissions");
-                result.Extra = $"{program} {string.Join(' ', args)}";
+                result.Extra = $"{program} · echo AgentBrook-Probe";
                 return result;
             }
-            var stdout = await proc.StandardOutput.ReadToEndAsync();
-            var stderr = await proc.StandardError.ReadToEndAsync();
-            await proc.WaitForExitAsync();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            var output = proc.StandardOutput.ReadToEndAsync(timeout.Token);
+            var error = proc.StandardError.ReadToEndAsync(timeout.Token);
+            try
+            {
+                await Task.WhenAll(proc.WaitForExitAsync(timeout.Token), output, error).WaitAsync(timeout.Token);
+            }
+            catch
+            {
+                try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
+                throw;
+            }
+            var stdout = await output;
+            var stderr = await error;
             if (proc.ExitCode == 0 && stdout.Trim() == "AgentBrook-Probe")
             {
                 result.Status = CheckStatus.Ok;
@@ -202,7 +194,7 @@ public static class EnvironmentChecker
                 var detail = string.IsNullOrWhiteSpace(stderr) ? stdout : stderr;
                 result.Message = I18n.T("ui.command.returned.an.exception.value", string.IsNullOrWhiteSpace(detail) ? I18n.T("ui.no.output") : detail);
                 result.Solution = I18n.T("ui.check.system.path.and.process.permissions");
-                result.Extra = $"{program} {string.Join(' ', args)}";
+                result.Extra = $"{program} · echo AgentBrook-Probe";
             }
         }
         catch (Exception ex)
@@ -210,7 +202,7 @@ public static class EnvironmentChecker
             result.Status = CheckStatus.Error;
             result.Message = I18n.T("ui.command.execution.failed.value", ex.Message);
             result.Solution = I18n.T("ui.check.system.path.and.process.permissions");
-            result.Extra = $"{program} {string.Join(' ', args)}";
+            result.Extra = $"{program} · echo AgentBrook-Probe";
         }
         return result;
     }
