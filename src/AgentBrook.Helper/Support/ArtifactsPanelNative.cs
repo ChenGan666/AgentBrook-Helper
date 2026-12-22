@@ -9,7 +9,7 @@ namespace AgentBrook.Helper.Support;
 /// 会被窗口激活事务吞掉（真机 harness 实测不可靠），且会先露出一帧面板盖在主窗口上；
 /// 因此用 NSWindow orderWindow:relativeTo:（NSWindowBelow + 主窗口 windowNumber）在回调里同步压回主窗口之下，
 /// 调用方再异步 Activate() 把 key 还给主窗口（面板 ShowActivated=False，点击靠 acceptsFirstMouse 直通，实测点击仍生效）。
-/// 非 macOS 不调用（Windows 走 Topmost 瞬时翻转 + Activate）。
+/// 非 macOS 不调用（Windows 走 Topmost 瞬时翻转，激活等点击指针抬起后再还主窗口）。
 /// </summary>
 internal static class ArtifactsPanelNative
 {

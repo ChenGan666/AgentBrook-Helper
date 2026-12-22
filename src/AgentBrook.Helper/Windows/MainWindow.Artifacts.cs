@@ -3,6 +3,8 @@ using AgentBrook.Agent.Infrastructure;
 using AgentBrook.Helper.Support;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 
 namespace AgentBrook.Helper.Windows;
 
@@ -20,6 +22,7 @@ public partial class MainWindow
     private bool _artifactsPanelOpen;          // 用户期望的开合状态（默认收起，启动不恢复）
     private ArtifactsPanelWindow? _artifactsWindow;
     private Button? _artifactsBtn;
+    private bool _artifactsActivationRestorePending;   // Windows：面板被点激活，等这次点击的指针抬起后再把激活还给主窗口
 
     /// <summary>ctor 调用：挂按钮与全部追加订阅。面板默认收起（不做开合持久化：每次启动一律收起）。</summary>
     private void InitArtifactsPanel()
@@ -96,6 +99,7 @@ public partial class MainWindow
         else
         {
             _artifactsFirstShowTimer?.Stop();   // 收起时首显锚定不必再跑
+            _artifactsActivationRestorePending = false;
             _artifactsWindow?.Hide();
         }
     }
@@ -135,6 +139,15 @@ public partial class MainWindow
             _artifactsWindow.CloseRequested += () => SetArtifactsPanel(false);
             // 面板被点击/激活（macOS 点窗即前置、Windows 点窗即激活）：立刻把主窗口压回面板之上，面板只作主窗口下方的衬板
             _artifactsWindow.Activated += (_, _) => RestoreMainWindowAboveArtifactsPanel();
+            if (OperatingSystem.IsWindows())
+            {
+                // Windows：点面板激活后不能当场把激活抢回主窗口（会打断这次按下→抬起的点击）。
+                // 改为等指针抬起（Click 已派发）再把激活还给主窗口；面板被其他方式失活时清掉待还标记。
+                _artifactsWindow.Deactivated += (_, _) => _artifactsActivationRestorePending = false;
+                _artifactsWindow.AddHandler(InputElement.PointerReleasedEvent,
+                    OnArtifactsPanelPointerReleasedTunnel,
+                    RoutingStrategies.Tunnel, handledEventsToo: true);
+            }
         }
         return _artifactsWindow;
     }
@@ -185,7 +198,8 @@ public partial class MainWindow
     /// 面板被点击/激活时把主窗口重新压回面板之上（双平台）：面板是主窗口的衬板，点击面板不得让它跑到主窗口前面。
     /// macOS：先在原始 Activated 回调里同步 orderWindow:below 立刻压回（避免先露一帧面板盖住主窗口），
     /// 再异步 Activate() 把 key 还给主窗口（同步调用会被激活事务吞掉）；点击事件靠 ShowActivated=False + 直通点击照常生效。
-    /// Windows：Topmost 瞬时翻转 + Activate() 把主窗口提回面板之前并恢复激活态。
+    /// Windows：Topmost 瞬时翻转把主窗口提回面板之前；激活态不能在这里同步抢回（会在按下→抬起中途失活，
+    /// 这次点击的按钮 Click 不触发——关闭按钮点不动），改由指针抬起后再还激活（RestoreActivationAfterArtifactsClick）。
     /// 挂在面板事件链上，任何异常都不得穿透（纯显示增强静默降级）。
     /// </summary>
     private void RestoreMainWindowAboveArtifactsPanel()
@@ -212,7 +226,7 @@ public partial class MainWindow
             {
                 Topmost = true;
                 Topmost = false;
-                Activate();
+                _artifactsActivationRestorePending = true;   // 等这次点击的指针抬起再把激活还给主窗口
             }
         }
         catch (Exception ex)
@@ -220,6 +234,31 @@ public partial class MainWindow
             System.Diagnostics.Trace.WriteLine($"[ArtifactsPanel] restore order failed: {ex}");
         }
     }
+
+    /// <summary>
+    /// Windows：面板点击的指针已抬起（本次点击的按下/抬起与按钮 Click 已走完）再把激活还给主窗口。
+    /// 用 Dispatcher 异步派发，保证在当前鼠标抬起消息完整处理完之后才切换激活态；面板已收起也照样还激活。
+    /// </summary>
+    private void RestoreActivationAfterArtifactsClick()
+    {
+        if (!OperatingSystem.IsWindows() || !_artifactsActivationRestorePending) return;
+        _artifactsActivationRestorePending = false;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            try
+            {
+                if (IsVisible) Activate();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.WriteLine($"[ArtifactsPanel] reactivate failed: {ex}");
+            }
+        });
+    }
+
+    /// <summary>面板指针抬起（隧道，含已处理事件）：Windows 上把面板激活还回主窗口的触发点。</summary>
+    private void OnArtifactsPanelPointerReleasedTunnel(object? sender, PointerReleasedEventArgs e)
+        => RestoreActivationAfterArtifactsClick();
 
     /// <summary>
     /// 面板贴主窗口右缘外侧、与主窗口客户区同高，随主窗口移动/缩放/跨屏跟随；
