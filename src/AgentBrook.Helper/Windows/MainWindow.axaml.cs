@@ -315,6 +315,8 @@ public partial class MainWindow : Window
                 ShowDropdown(modelChip, panel, ref _modelPopup);
             };
         }
+        // 必须留在上面 modelChip 的订阅之后：Click 处理器按订阅顺序执行，新处理器要排在既有处理器后面才拿得到刚建好的弹层
+        InitModelInfo();   // 模型下拉：AgentBrook 组的消耗速率小条与悬浮信息卡（纯新增，见 MainWindow.ModelInfo.cs）
 
         // 多模态独立下拉：只列 type≥4 模型 + “无”，点选即生效 ActiveMediaModel
         var mediaChip = this.FindControl<Button>("MediaChip");

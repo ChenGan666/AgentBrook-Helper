@@ -116,6 +116,12 @@ The bubble opens onto an agent that remembers. Markdown memory files under `work
 
 On the model side, any OpenAI-compatible endpoint plugs straight in, and multi-provider, multi-key configurations hot-swap at runtime; a protocol-family mechanism (openai / anthropic / zhipu / minimax / compshare / custom) makes non-OpenAI dialects nearly zero-adaptation.
 
+### Model costs at a glance
+
+In the main window's model dropdown, every model in the **AgentBrook** group carries a small cost-rate bar on the right — a fixed log scale from 0.1 to 100 credits/token (cheaper to the left), with a colour gradient running from the input price to the output price and a white dot between them; free models show a short green segment at the left end. Hover over a model for about 0.2 seconds and an info card pops out: display name (with "In use" / "Free" tags), model ID and provider, context window / max output / input types, the full cost-rate bar with Low / High marks, and the input / cache-hit / output prices (credits per 1M tokens); models without their own pricing note that the default rate applies. If a model has off-peak hours (Beijing time), the card shows the window and off-peak prices — and while off-peak is active, the prices shown are the discounted ones with the regular price listed below.
+
+Prices come from the `pricing` field that `/v1/models` now returns for text models (the server sends base prices and the time-window rules; the Helper resolves the effective price against local time), cached in memory for 10 minutes and on disk for 7 days. Against an older server without prices, rows simply show no bar and the card says "Price unavailable".
+
 ### Sub-agent crews: parallel workers you actually control
 
 You give the goal; it plays project manager — planning, assigning tasks and tracking progress. Hand it a goal too big for one thread and the agent first agrees the split with you, then spawns a crew: each worker gets its own workspace, its own memory and skill set — and the **same tool face as the main agent** (files, memory, todo list, skills, media generation, artifact registration), with shell or MCP access granted on demand against a configurable ceiling and confirmed by you at spawn time.
@@ -393,6 +399,7 @@ Runtime state is generated automatically and stays out of version control:
 | `workspace/.history-startup` | History replay startup guard marker (enables safe mode after consecutive unfinished startups; removed once replay succeeds or the app exits cleanly) |
 | `workspace/memory/projects/<project-name SHA-256>.md` | Shared project notes for linked sessions (same-named sessions in a workspace share them; clear the project name to unlink) |
 | `workspace/models.json` | Model provider configuration (including the optional transcription model) |
+| `workspace/model-pricing.json` | Cached model prices for the model dropdown (input / cache-hit / output price, default-price flag, off-peak rules, specs; 7-day rolling cache, refreshed in the background) |
 | `workspace/mcp-user.json` | User-level MCP config: servers added by the agent (`mcp_add_server`), enable/disable overrides from the settings page (same-name override) and uninstall tombstones for app-level entries (`Removed`); takes effect when Helper restarts |
 | `workspace/voice/voice-log.txt` | Voice input diagnostic log (capture sizes, engine, failure codes; never audio content) |
 | `workspace/crash/` | Crash reports: pending/report records, runtime log `helper.log` and session sentinel (masked; analyzed and submitted on next launch) |

@@ -157,6 +157,13 @@ public enum ThemeToken
         Purple,
         Cyan,
         GrayStatus,
+        // ── 消耗速率刻度（模型单价：下拉行内小条 / 悬浮信息卡） ──
+        CostGreen,
+        CostYellow,
+        CostOrange,
+        CostRed,
+        CostPurple,
+        CostTrack,
         // ── 桌面浮动气泡（品牌元素，两套相同） ──
         BubbleTop,
         BubbleAmberTop,
@@ -323,6 +330,13 @@ internal static class UiTheme
             [ThemeToken.Purple         ] = ("#af52de", "#af52de"),   // 「@全部」/记忆芯片（两套相同）
             [ThemeToken.Cyan           ] = ("#5ac8fa", "#5ac8fa"),   // 群组/技能芯片（两套相同）
             [ThemeToken.GrayStatus     ] = ("#8e8e93", "#8e8e93"),   // 离线/停用状态（两套相同）
+            // ── 消耗速率刻度（对数价格刻度 0.1~100 点积分/Token，越靠右越贵；渐变色两套相同） ──
+            [ThemeToken.CostGreen      ] = ("#34c759", "#34c759"),   // 最便宜端，约 0.1 点积分/Token（两套相同）
+            [ThemeToken.CostYellow     ] = ("#ffcc00", "#ffcc00"),   // 约 1（两套相同）
+            [ThemeToken.CostOrange     ] = ("#ff9500", "#ff9500"),   // 约 5（两套相同）
+            [ThemeToken.CostRed        ] = ("#ff2d55", "#ff2d55"),   // 约 20（两套相同）
+            [ThemeToken.CostPurple     ] = ("#af52de", "#af52de"),   // 最贵端，100（两套相同）
+            [ThemeToken.CostTrack      ] = ("#3a3a3a", "#dcdce1"),   // 下拉行内小条的轨道
             // ── 桌面浮动气泡（品牌元素，两套相同） ──
             [ThemeToken.BubbleTop        ] = ("#6bb9ff", "#6bb9ff"),   // 气泡主体渐变上端（两套相同）
             [ThemeToken.BubbleAmberTop   ] = ("#ffd27a", "#ffd27a"),   // 气泡待处理渐变上端（两套相同）
