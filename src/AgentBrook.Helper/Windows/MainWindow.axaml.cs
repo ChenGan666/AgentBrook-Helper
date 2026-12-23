@@ -450,6 +450,7 @@ public partial class MainWindow : Window
         // 注册在 InputBox 上而不是 Window 上：更接近事件源，兼容 macOS/Windows 的事件路由差异。
         if (_inputBox is not null)
         {
+            _inputBox.TextChanged += (_, _) => _controller.NotifyActivity();
             _inputBox.AddHandler(InputElement.KeyDownEvent, OnInputKeyDownTunnel,
                 RoutingStrategies.Tunnel, handledEventsToo: true);
 

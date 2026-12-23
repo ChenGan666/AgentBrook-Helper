@@ -217,6 +217,12 @@
                         </StackPanel>
                     </RadioButton>
                     <!-- 工作区占用（doc/Capability/01 §8.2）：板块逻辑在 SettingsWindow.UsageSection.cs -->
+                    <RadioButton x:Name="NavOrganize" Classes="navItem" GroupName="nav">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <PathIcon Data="{StaticResource Icon.MemoryOrganize}" Width="15" Height="15"/>
+                            <TextBlock x:Name="NavOrganizeText" Text="记忆整理"/>
+                        </StackPanel>
+                    </RadioButton>
                     <RadioButton x:Name="NavUsage" Classes="navItem" GroupName="nav">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <PathIcon Data="{StaticResource Icon.Storage}" Width="15" Height="15"/>
@@ -493,6 +499,7 @@
 
             <!-- 工作区占用（doc/Capability/01 §8.2）：体积统计、旧版本快照回收、中间产物清理。
                  行内容由 code-behind 动态构建（SettingsWindow.UsageSection.cs）；删除类操作一律两次点击确认 -->
+            <StackPanel x:Name="PageOrganize" IsVisible="False" Spacing="10" Margin="0,0,10,20"/>
             <StackPanel x:Name="PageUsage" IsVisible="False" Spacing="6" Margin="0,0,8,0">
                 <TextBlock x:Name="UsageTitle" Text="工作区占用" Classes="pageTitle"/>
                 <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,12">

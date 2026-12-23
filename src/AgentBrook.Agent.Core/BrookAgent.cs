@@ -397,6 +397,8 @@ public sealed partial class BrookAgent : IAsyncDisposable
             AIFunctionFactory.Create(shellTools.run_command),
             AIFunctionFactory.Create(historyTools.history_search),
             AIFunctionFactory.Create(historyTools.history_read),
+            AIFunctionFactory.Create(historyTools.recall_search),
+            AIFunctionFactory.Create(historyTools.recall_read),
             AIFunctionFactory.Create(historyTools.notes_read),
             AIFunctionFactory.Create(memoryTools.memory_read),
             AIFunctionFactory.Create(memoryTools.memory_write),
@@ -527,6 +529,7 @@ public sealed partial class BrookAgent : IAsyncDisposable
         brook._sessions = sessions;
         brook.History = new ConversationIndex(workspace.SessionsDir);
         brook.Notes = new ConversationMemory(workspace, sessions);
+        memory.Recall = brook.RecallHint;
         memory.ScopedNotes = () => brook.ExternalTurnActive || brook._turnSession.Value is not { } id
             ? "" : brook.Notes.Context(id);
         brook._skillStore = skillStore;
@@ -1367,6 +1370,8 @@ public sealed partial class BrookAgent : IAsyncDisposable
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         using var lease = EnterSession();
+        Organizer?.Interrupt();
+        _recallRefs.Clear();
         var turnId = Guid.NewGuid().ToString("N");
         var eventIndex = 0;
         var local = !ExternalTurnActive && !AutoApproveExternalTurns;
@@ -1377,10 +1382,10 @@ public sealed partial class BrookAgent : IAsyncDisposable
             _sourceInputs.TryGetValue(message, out var source);
             AppendOriginal("user", source?.Text ?? message.Text ?? "", turnId, eventIndex++, source?.Files, message);
         }
-        void RecordAnswer()
+        void RecordAnswer(bool final = false)
         {
             if (!saved && local && TurnAnswer.Length > 0)
-                AppendOriginal("assistant", TurnAnswer, turnId, eventIndex++, TurnArtifacts);
+                AppendOriginal("assistant", TurnAnswer, turnId, eventIndex++, TurnArtifacts, final: final);
             saved = true;
         }
         List<ChatMessage>? followUp = null;
@@ -1696,7 +1701,7 @@ public sealed partial class BrookAgent : IAsyncDisposable
         }
 
         TurnArtifacts = _artifacts.Finalize(turnId);
-        RecordAnswer();
+        RecordAnswer(final: true);
         // v1.0.9 一次性还原（doc/15 §7.3 修订）：流式期间占位符原样展示，
         // 回合结束时对最终回答做一次完整还原——此后转录/阶段/UI 全部使用还原后文本
         if (!string.IsNullOrWhiteSpace(TurnAnswer))
@@ -1753,7 +1758,13 @@ public sealed partial class BrookAgent : IAsyncDisposable
                 if (!saved && local) FinalizeTurnArtifacts();
                 RecordAnswer();
             }
-            finally { _turnInProgress = false; _turnSession.Value = null; }
+            finally
+            {
+                _recallRefs.Clear();
+                _turnInProgress = false;
+                _turnSession.Value = null;
+                Organizer?.Interrupt();
+            }
         }
     }
 
@@ -2893,6 +2904,7 @@ public sealed partial class BrookAgent : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        if (Organizer is { } organizer) await Task.WhenAny(organizer.StopAsync(), Task.Delay(500)).ConfigureAwait(false);
         foreach (var connection in _mcpConnections)
         {
             await connection.DisposeAsync();

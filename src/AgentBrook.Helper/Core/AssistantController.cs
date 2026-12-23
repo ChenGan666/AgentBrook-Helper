@@ -36,6 +36,9 @@ public sealed partial class AssistantController : IBrookInteraction, ICommandObs
 
     public BrookAgent? Agent { get; private set; }
     public bool Busy { get; private set; }
+    internal volatile bool Recording;
+    private volatile bool _remoteBusy;
+    internal void NotifyActivity() => Agent?.Organizer?.Interrupt();
     /// <summary>回合序号（每 SendAsync 递增）：UI 用它区分新旧回合。</summary>
     public int TurnSeq { get; private set; }
     private string _lastAnswer = "";
@@ -288,6 +291,7 @@ public sealed partial class AssistantController : IBrookInteraction, ICommandObs
     /// <summary>切换会话；忙碌/未就绪时返回 false。</summary>
     public async Task<bool> SwitchSessionAsync(string id)
     {
+        NotifyActivity();
         if (Busy || !Ready || HasPendingApproval) return false;
         var ok = await Agent!.SwitchSessionAsync(id);
         if (ok) RaiseState(BrookRunState.Idle, null);
@@ -304,6 +308,7 @@ public sealed partial class AssistantController : IBrookInteraction, ICommandObs
 
     public async Task DeleteSessionAsync(string id)
     {
+        NotifyActivity();
         if (Busy || !Ready) return;
         await Agent!.DeleteSessionAsync(id);
         SessionsChanged?.Invoke();
@@ -424,6 +429,14 @@ public sealed partial class AssistantController : IBrookInteraction, ICommandObs
                 additionalInstructions: A2AAgentTools.Instructions + BrowserInstructions,
                 skipStartupHistory: safeMode));
 
+            Agent.StartOrganizer(() => Busy || Recording || _remoteBusy || HasPendingApproval || _queuedInput.Count > 0,
+                (options, input, output) =>
+                {
+                    if (!ModelPricingCatalog.TryFind(options.Provider, options.Model,out var entry) || entry == null) return null;
+                    var price = ModelPricingCatalog.Resolve(entry.Price, DateTime.UtcNow);
+                    return input * price.Input + output * price.Output;
+                })
+                .Animation += active => Dispatcher.UIThread.Post(() => Bubble?.Organizing(active));
             Agent.SessionTitleChanged += _ => SessionsChanged?.Invoke();   // 自动命名等标题变化 → UI 刷新
             Agent.WorkerActivity += OnWorkerActivity;   // 子代理过程事件 → 主事件通道（执行面板/轨道按署名渲染）
 
@@ -552,6 +565,7 @@ public sealed partial class AssistantController : IBrookInteraction, ICommandObs
     /// <summary>发送一条用户消息（支持文本 + 图片 DataContent 的多模态输入）。</summary>
     public async Task SendAsync(ChatMessage message)
     {
+        NotifyActivity();
         if (Busy || !Ready)
         {
             return;
@@ -742,6 +756,7 @@ public sealed partial class AssistantController : IBrookInteraction, ICommandObs
 
     public async Task NewSessionAsync()
     {
+        NotifyActivity();
         if (Busy || !Ready || HasPendingApproval)
         {
             return;
@@ -790,8 +805,12 @@ public sealed partial class AssistantController : IBrookInteraction, ICommandObs
 
     public event Action<AgentBrook.Agent.BrookEvent>? RemoteEventRaised;
 
-    public void PublishRemoteActivity(BrookRunState state, string? detail) =>
+    public void PublishRemoteActivity(BrookRunState state, string? detail)
+    {
+        _remoteBusy = state != BrookRunState.Idle;
+        NotifyActivity();
         Dispatcher.UIThread.Post(() => RemoteStateChanged?.Invoke(state, detail));
+    }
 
     /// <summary>远程工具开始：气泡轨道添加图标（与本地 ToolStarted/ToolCompleted 按名字配对移除）。</summary>
     public void PublishRemoteToolStarted(string toolName) =>
@@ -809,10 +828,7 @@ public sealed partial class AssistantController : IBrookInteraction, ICommandObs
 
     /// <summary>IM 回合开始：气泡状态显示活动（detail=会话标题形态的会话标识）。</summary>
     public void PublishImTurnStarted(string sessionId, string detail) =>
-        Dispatcher.UIThread.Post(() =>
-        {
-            RemoteStateChanged?.Invoke(BrookRunState.Thinking, detail);
-        });
+        PublishRemoteActivity(BrookRunState.Thinking, detail);
 
     /// <summary>
     /// 重载当前会话并通知 UI 重放 transcript（IM 后台回合落盘后，正被查看的会话同步新往来消息）。
@@ -829,8 +845,7 @@ public sealed partial class AssistantController : IBrookInteraction, ICommandObs
     public void PublishImDelta(string sessionId, string text) { }
 
     /// <summary>IM 回合结束：气泡状态回 Idle（内容更新由提交后重载负责，不再注入 UI 回合事件）。</summary>
-    public void PublishImTurnEnded() =>
-        Dispatcher.UIThread.Post(() => RemoteStateChanged?.Invoke(BrookRunState.Idle, null));
+    public void PublishImTurnEnded() => PublishRemoteActivity(BrookRunState.Idle, null);
 
     /// <summary>
     /// 远程处理的工具审批：与本地审批同策略（FullAccess/RequireApprovalTools），

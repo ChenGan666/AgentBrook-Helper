@@ -355,7 +355,9 @@ internal static class UiTheme
 
     private static readonly Dictionary<ThemeToken, SolidColorBrush> _brushes = new();
     private static readonly ResourceDictionary _resources = new();
-    private static readonly LinearGradientBrush _shimmer = CreateShimmer();
+    // PaletteColor is also used by non-UI callers. Bind the brush to the thread that
+    // actually initializes the UI, never to the first thread that reads the palette.
+    private static readonly Lazy<LinearGradientBrush> ShimmerBrush = new(CreateShimmer);
     private static bool _resourcesAttached;
     private static bool _recolorRaised;
 
@@ -369,7 +371,7 @@ internal static class UiTheme
     public static event Action? Changed;
 
     /// <summary>「执行中」流光带：深色下为白色高光、浅色下为黑色高光（共享实例，切换时原地改色）。</summary>
-    public static IBrush Shimmer => _shimmer;
+    public static IBrush Shimmer => ShimmerBrush.Value;
 
     /// <summary>桌面伙伴头像的投影（画在桌面上，两套主题相同）。</summary>
     public static BoxShadows PeerShadow { get; } = BoxShadows.Parse("0 1 3 0 #40000000");
@@ -466,7 +468,7 @@ internal static class UiTheme
         }
         _resources[ShadowPopupKey] = BoxShadows.Parse(IsLight ? "0 6 18 #2a000000" : "0 6 18 #55000000");
         var highlight = IsLight ? Colors.Black : Colors.White;
-        foreach (var stop in _shimmer.GradientStops)
+        foreach (var stop in ShimmerBrush.Value.GradientStops)
         {
             stop.Color = Color.FromArgb(stop.Color.A, highlight.R, highlight.G, highlight.B);
         }

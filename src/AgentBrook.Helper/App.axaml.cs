@@ -83,6 +83,7 @@ public partial class App : Application
             A2A = new A2AExtensionHost(Controller);
             desktop.Exit += async (_, _) =>
             {
+                Controller.Agent?.Organizer?.Dispose();
                 try { CrashRuntime.MarkCleanExit(); }
                 catch { }
                 try { await A2A.DisposeAsync(); }

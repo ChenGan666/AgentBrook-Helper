@@ -107,6 +107,13 @@ public partial class BubbleWindow
             UpdateMascot();
     }
 
+    private bool _organizing;
+    internal void Organizing(bool active)
+    {
+        _organizing = active && _controller.Agent?.Organizer?.Status.Running == true;
+        if (_appearance.Enabled) UpdateMascot();
+    }
+
     private void UpdateMascot()
     {
         var motion = _voiceVisualActive || _voiceRecording ? ActivityMode.Listen : _mascotState switch
@@ -114,8 +121,10 @@ public partial class BubbleWindow
             BrookRunState.Thinking => ActivityMode.Think,
             BrookRunState.CallingTool => ActivityMode.Tool,
             BrookRunState.AwaitingApproval or BrookRunState.AwaitingUserAnswer => ActivityMode.Ask,
+            BrookRunState.Idle when _organizing => ActivityMode.Organize,
             _ => ActivityMode.Idle
         };
+        if (motion == ActivityMode.Organize) SyncMascotPose();
         _mascot.Apply(_appearance.Look, motion, _appearance.Still || !IsVisible);
     }
 
@@ -129,6 +138,12 @@ public partial class BubbleWindow
             DockEdge.Top => Edge.Top,
             _ => Edge.Free
         };
+        if (_organizing)
+        {
+            var center = GetBubbleCenter();
+            _mascot.NearBottom = ScreenOf(center) is { } screen &&
+                center.Y >= screen.WorkingArea.Bottom - DesktopPixels(BubbleHalf + DockSnapSlack);
+        }
         if (_lastPose == (side, _dockExpanded)) return;
         _lastPose = (side, _dockExpanded);
         _mascot.Dock(side, _dockExpanded);

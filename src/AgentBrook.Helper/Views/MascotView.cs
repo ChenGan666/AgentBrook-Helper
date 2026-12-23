@@ -8,9 +8,25 @@ using System.Diagnostics;
 
 namespace MascotLab;
 
-public enum ActivityMode { Idle, Think, Tool, Team, Listen, Ask, Happy, Sleep }
+public enum ActivityMode { Idle, Think, Tool, Team, Listen, Ask, Happy, Sleep, Organize }
 public enum Edge { Free, Left, Right, Top, Bottom }
 public record Outfit(int Body = 0, int Hat = 1, int Coat = 1);
+
+internal static class OrganizeMotion
+{
+    internal static Point CardPosition(Edge side, double fraction, int card)
+    {
+        double inward = 112 - 60 * fraction, shift = (card - 1) * 25 * (1 - fraction);
+        return side switch
+        {
+            Edge.Left => new Point(150 + inward, 215 + shift),
+            Edge.Right => new Point(150 - inward, 215 + shift),
+            Edge.Top => new Point(150 + shift, 165 + inward),
+            Edge.Bottom => new Point(150 + shift, 165 - inward),
+            _ => new Point(150 + inward, 222 + shift)
+        };
+    }
+}
 
 // BubbleWindow handles clipping and translation. Coordinates below use the shared 300-unit PNG artboard.
 public sealed class MascotView : Control
@@ -30,6 +46,7 @@ public sealed class MascotView : Control
     Outfit outfit = new();
     ActivityMode mode;
     Edge edge;
+    internal bool NearBottom { get; set; }
     bool paused, active, hover;
     double progress, start, from, jump = -2;
     double Now => clock.Elapsed.TotalSeconds;
@@ -64,10 +81,10 @@ public sealed class MascotView : Control
         double s = Math.Clamp((Now - start) / .26, 0, 1);
         progress = paused ? (hover ? 1 : 0) : from + ((hover ? 1 : 0) - from) * (1 - Math.Pow(1 - s, 3));
         InvalidateVisual();
-        bool moving = progress != (hover ? 1 : 0) || (edge == Edge.Free &&
+        bool moving = mode == ActivityMode.Organize || progress != (hover ? 1 : 0) || (edge == Edge.Free &&
             (mode != ActivityMode.Sleep || Now - jump < .65));
         if (!active || !IsEffectivelyVisible || paused || !moving) { timer.Stop(); return; }
-        var rate = mode == ActivityMode.Idle && edge == Edge.Free && Now - jump > .65 ? 15 : 30;
+        var rate = mode == ActivityMode.Organize || mode == ActivityMode.Idle && edge == Edge.Free && Now - jump > .65 ? 15 : 30;
         var interval = TimeSpan.FromMilliseconds(1000d / rate);
         if (timer.Interval != interval) timer.Interval = interval;
         if (!timer.IsEnabled) timer.Start();
@@ -108,6 +125,7 @@ public sealed class MascotView : Control
             tall += beat * .023;
             switch (mode)
             {
+                case ActivityMode.Organize: gaze = 8; lift = 4 * Math.Sin(t * Math.Tau / 2.8); break;
                 case ActivityMode.Think: angle = -9 + beat * 5; gaze = -10; break;
                 case ActivityMode.Tool: tall += .045 * Math.Sin(7 * t); angle = 4 * Math.Sin(3 * t); break;
                 case ActivityMode.Team: lift = -6 * (1 + beat); break;
@@ -140,7 +158,7 @@ public sealed class MascotView : Control
                 Layer($"h{outfit.Hat}");
             }
         }
-        if (dock) return;
+        if (dock && mode != ActivityMode.Organize) return;
         if (mode == ActivityMode.Team)
         {
             for (int i = 0; i < 3; i++)
@@ -151,6 +169,22 @@ public sealed class MascotView : Control
                 dc.DrawImage(Get($"b{1 + i}"), tile);
                 dc.DrawImage(Get("eyes"), tile);
             }
+        }
+        if (mode == ActivityMode.Organize)
+        {
+            var side = edge == Edge.Free && NearBottom ? Edge.Bottom : edge;
+            var phase = t % 2.8 / 2.8;
+            for (var i = 0; i < 3; i++)
+            {
+                var f = paused ? .35 : Math.Clamp((phase - i * .12) / .52, 0, 1);
+                var p = OrganizeMotion.CardPosition(side, f, i);
+                using var fade = dc.PushOpacity(paused ? .9 : Math.Sin(Math.PI * f));
+                dc.DrawRectangle(MascotPalette.EyeHighlight, Ring, new Rect(p.X - 23, p.Y - 16, 46, 32), 6, 6);
+                dc.DrawLine(Ring, new Point(p.X - 13, p.Y - 4), new Point(p.X + 13, p.Y - 4));
+                dc.DrawLine(Ring, new Point(p.X - 13, p.Y + 5), new Point(p.X + 4, p.Y + 5));
+            }
+            if (!paused && phase > .65)
+                dc.DrawEllipse(Accent, null, OrganizeMotion.CardPosition(side, 1, 1), 12 * Math.Sin(Math.PI * (phase - .65) / .35), 13);
         }
         if (mode == ActivityMode.Think)
             for (int i = 0; i < 3; i++)

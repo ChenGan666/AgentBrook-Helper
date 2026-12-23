@@ -13,6 +13,18 @@ public partial class MainWindow
     private readonly Dictionary<string, CancellationTokenSource> _bookmarkWrites = [];
     private bool _scrolledAwayFromTop;
 
+    internal async Task<bool> OpenEvidenceAsync(AgentBrook.Agent.Memory.MemoryHit hit)
+    {
+        if (_controller.Agent is not { Organizer: { } service } agent || _controller.Busy ||
+            await Task.Run(() => service.Preview(hit.Id)) == null ||
+            !await _controller.SwitchSessionAsync(hit.Session)) return false;
+        ClearChatForSessionSwitch(agent.CurrentSessionTitle);
+        var index = agent.TranscriptPosition(hit.Sequence);
+        if (index < 0 || agent.CurrentSessionId != hit.Session) return false;
+        DisplayPage(index);
+        return true;
+    }
+
     private void RestoreHistorySafely()
     {
         try { RebuildStageRail(); }

@@ -234,7 +234,7 @@ public sealed partial class BrookAgent
 
     // JSONL 是原始记录。消息身份来自事件，而非文本、时间或上下文长度。
     private void AppendOriginal(string role, string raw, string turnId, int ei,
-        TaskArtifacts? artifacts = null, ChatMessage? message = null)
+        TaskArtifacts? artifacts = null, ChatMessage? message = null, bool final = false)
     {
         var text = role == "assistant"
             ? LeakedToolCallMarkup.StripForDisplay(PluginManager?.RestoreDisplayText(raw) ?? raw)
@@ -250,7 +250,7 @@ public sealed partial class BrookAgent
         if (text.Length == 0 && (attachment != null || artifacts?.HasFiles == true)) text = "[附件]";
         var row = JsonSerializer.SerializeToUtf8Bytes(new
         {
-            messageId, turnId, ei, sequence = _lineNumber + 1, timestamp = DateTimeOffset.UtcNow, role, text,
+            messageId, turnId, ei, sequence = _lineNumber + 1, timestamp = DateTimeOffset.UtcNow, role, text, final,
             original = raw == text ? null : raw, artifacts, attachment
         }, TranscriptJsonOptions);
         lock (_transcriptLock)

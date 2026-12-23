@@ -286,6 +286,7 @@ public partial class MainWindow
         {
             ItemsPanel = new FuncTemplate<Panel>(() => new StackPanel { Orientation = Orientation.Horizontal })
         };
+        var unsaved = new List<Func<bool>>();
         foreach (var (scope, label) in new[]
         {
             ("working", L("工作 · 当前任务", "Working", "Tugas")),
@@ -296,6 +297,7 @@ public partial class MainWindow
         {
             var box = new TextBox { Text = notes.Read(id, scope), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
             var savedText = box.Text ?? "";
+            unsaved.Add(() => (box.Text ?? "") != savedText);
             var savedProject = notes.Project(id);
             if (scope == "project")
             {
@@ -349,6 +351,19 @@ public partial class MainWindow
         content.Children.Add(tabs);
         var window = new Window { Title = agent.CurrentSessionTitle, Content = content, Width = 660, MinWidth = 540, Height = 510,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = UiTheme.B(ThemeToken.BgControl) };
+        var organize = new Button { Content = L("记忆整理设置", "Memory organization", "Pengaturan memori") };
+        organize.Click += (_, _) =>
+        {
+            if (unsaved.Any(changed => changed()))
+            {
+                status.Text = L("请先保存已修改的笔记", "Save edited notes first", "Simpan catatan terlebih dahulu");
+                return;
+            }
+            window.Close();
+            SettingsWindow.ShowSingle().ShowOrganizer();
+        };
+        DockPanel.SetDock(organize, Dock.Right);
+        header.Children.Insert(0, organize);
         await window.ShowDialog(this);
     }
 }

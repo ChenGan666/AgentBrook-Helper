@@ -55,6 +55,7 @@ public partial class SettingsWindow : WindowBase
     {
         InitializeComponent();
         InitWardrobe();
+        InitOrganizeSection();
         InitWorkspaceUsageSection();   // 工作区占用板块：独立 partial，只做追加订阅（SettingsWindow.UsageSection.cs）
         Opened += (_, _) => CenterOnScreen();
         LoadFromController();
@@ -340,6 +341,7 @@ public partial class SettingsWindow : WindowBase
         PageWardrobe.IsVisible = page == PageWardrobe;
         RefreshWardrobePreview();
         if (page == PageWardrobe) SettingsContentScroll.Offset = default;
+        PageOrganize.IsVisible = page == PageOrganize;
         PageGeneral.IsVisible = page == PageGeneral;
         PageModels.IsVisible = page == PageModels;
         PageSkills.IsVisible = page == PageSkills;

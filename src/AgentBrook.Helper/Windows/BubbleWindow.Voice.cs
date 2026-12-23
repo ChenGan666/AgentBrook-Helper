@@ -321,6 +321,8 @@ public partial class BubbleWindow
     /// <summary>显示录音视觉：麦克风图标 + 红色光晕 + 呼吸膜 + 振幅波形 + 提示卡（调用方负责守卫标志）。</summary>
     private void ShowRecordingVisual(string toastText)
     {
+        _controller.Recording = true;
+        _controller.NotifyActivity();
         _voiceVisualActive = true;
         StopGearSpin();
         if (_appearance.Enabled) UpdateMascot();
@@ -333,6 +335,8 @@ public partial class BubbleWindow
     /// <summary>隐藏录音视觉并按最后回合状态重放（录音期间 SetState 被守卫忽略）。</summary>
     private void HideRecordingVisual()
     {
+        _controller.Recording = false;
+        _controller.NotifyActivity();
         VoiceWaveStop();
         _voiceRecordingToastClose?.Invoke();
         _voiceRecordingToastClose = null;
